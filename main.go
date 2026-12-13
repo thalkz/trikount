@@ -11,6 +11,7 @@ import (
 	"github.com/thalkz/trikount/database"
 	"github.com/thalkz/trikount/middleware"
 	"github.com/thalkz/trikount/page"
+	"github.com/thalkz/trikount/push"
 )
 
 func main() {
@@ -29,6 +30,10 @@ func main() {
 		log.Fatalf("FATAL: failed to setup database: %v", err)
 	}
 
+	if err := push.Init(); err != nil {
+		log.Fatalf("FATAL: failed to initialize push notifications: %v", err)
+	}
+
 	r := setupRouter()
 
 	port := os.Getenv("PORT")
@@ -40,6 +45,15 @@ func setupRouter() *gin.Engine {
 	r := gin.Default()
 	r.LoadHTMLGlob("www/*")
 	r.Static("/assets", "./assets")
+	r.GET("/manifest.json", func(c *gin.Context) {
+		c.Header("Content-Type", "application/manifest+json")
+		c.File("./assets/manifest.json")
+	})
+	r.GET("/sw.js", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-cache")
+		c.Header("Content-Type", "application/javascript")
+		c.File("./assets/sw.js")
+	})
 
 	r.GET("/", page.Home())
 	r.GET("/create", page.CreateProject())
@@ -61,6 +75,10 @@ func setupRouter() *gin.Engine {
 		project.POST("/:projectId/members/add", page.AddMembersPost())
 		project.GET("/:projectId/settings", page.Settings())
 		project.POST("/:projectId/settings", page.SettingsPost())
+		project.POST("/:projectId/push/subscribe", page.PushSubscribe())
+		project.POST("/:projectId/push/unsubscribe", page.PushUnsubscribe())
+		project.POST("/:projectId/push/status", page.PushStatus())
+		project.POST("/:projectId/push/test", page.PushTest())
 	}
 
 	return r

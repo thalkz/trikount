@@ -1,7 +1,12 @@
 package main
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/thalkz/trikount/database"
+	"github.com/thalkz/trikount/push"
 )
 
 func TestMutationsRequirePost(t *testing.T) {
@@ -196,5 +202,119 @@ func TestMutationsRequirePost(t *testing.T) {
 	exists, _ := database.CheckExists(projectId)
 	if exists {
 		t.Fatalf("expected project to be deleted")
+	}
+}
+
+func TestPushEndpointsAndAssets(t *testing.T) {
+	origDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpDir := t.TempDir()
+	for _, dir := range []string{"www", "assets", "migrations"} {
+		if err := os.Symlink(filepath.Join(origDir, dir), filepath.Join(tmpDir, dir)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chdir(tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(origDir)
+
+	closeDB, err := database.Setup()
+	if err != nil {
+		t.Fatalf("database setup failed: %v", err)
+	}
+	defer closeDB()
+
+	if err := push.Init(); err != nil {
+		t.Fatalf("push.Init failed: %v", err)
+	}
+	if push.PublicKey() == "" {
+		t.Fatalf("expected non-empty VAPID public key after Init")
+	}
+
+	gin.SetMode(gin.TestMode)
+	r := setupRouter()
+
+	// 1. PWA manifest & Service Worker served at root
+	req := httptest.NewRequest(http.MethodGet, "/manifest.json", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"Trikount"`) {
+		t.Fatalf("GET /manifest.json failed: code=%d", w.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/sw.js", nil)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("GET /sw.js failed: code=%d cache=%q", w.Code, w.Header().Get("Cache-Control"))
+	}
+
+	// 2. Create project and verify Settings renders Notifications card with VAPID key
+	form := url.Values{"name": {"Week-end"}}
+	req = httptest.NewRequest(http.MethodPost, "/create", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	projectId := strings.Split(w.Header().Get("Location"), "/")[2]
+
+	req = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/t/%s/settings", projectId), nil)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), push.PublicKey()) {
+		t.Fatalf("GET settings did not include VAPID public key: code=%d", w.Code)
+	}
+
+	// 3. Reject invalid subscription payload (non-https endpoint)
+	postJSON := func(path string, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+
+	w = postJSON(fmt.Sprintf("/t/%s/push/subscribe", projectId), `{"endpoint":"http://insecure.example/sub","keys":{"p256dh":"bad","auth":"bad"}}`)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid subscription, got %d", w.Code)
+	}
+
+	// 4. Subscribe with valid P-256 keys, check status, then unsubscribe
+	uaPriv, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authSecret := make([]byte, 16)
+	_, _ = io.ReadFull(rand.Reader, authSecret)
+	endpoint := "https://push.example.com/sub/test-device"
+
+	subBody, _ := json.Marshal(map[string]any{
+		"endpoint": endpoint,
+		"keys": map[string]string{
+			"p256dh": base64.RawURLEncoding.EncodeToString(uaPriv.PublicKey().Bytes()),
+			"auth":   base64.RawURLEncoding.EncodeToString(authSecret),
+		},
+	})
+	w = postJSON(fmt.Sprintf("/t/%s/push/subscribe", projectId), string(subBody))
+	if w.Code != http.StatusOK {
+		t.Fatalf("POST subscribe failed: code=%d body=%s", w.Code, w.Body.String())
+	}
+
+	epBody, _ := json.Marshal(map[string]string{"endpoint": endpoint})
+	w = postJSON(fmt.Sprintf("/t/%s/push/status", projectId), string(epBody))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"subscribed":true`) {
+		t.Fatalf("POST status expected subscribed=true, got code=%d body=%s", w.Code, w.Body.String())
+	}
+
+	w = postJSON(fmt.Sprintf("/t/%s/push/unsubscribe", projectId), string(epBody))
+	if w.Code != http.StatusOK {
+		t.Fatalf("POST unsubscribe failed: code=%d body=%s", w.Code, w.Body.String())
+	}
+
+	w = postJSON(fmt.Sprintf("/t/%s/push/status", projectId), string(epBody))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"subscribed":false`) {
+		t.Fatalf("POST status after unsubscribe expected subscribed=false, got code=%d body=%s", w.Code, w.Body.String())
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/thalkz/trikount/database"
 	"github.com/thalkz/trikount/error_helper"
 	"github.com/thalkz/trikount/models"
+	"github.com/thalkz/trikount/push"
 )
 
 func Settings() gin.HandlerFunc {
@@ -74,12 +75,13 @@ func handleRenameProject(c *gin.Context, projectId string, projectName string) {
 
 func renderSettingsPage(c *gin.Context, projectId string) {
 	type page struct {
-		ProjectId   string
-		ProjectName string
-		ActiveTab   string
-		Project     *models.Project
-		Members     []*models.Member
-		UserId      int
+		ProjectId      string
+		ProjectName    string
+		ActiveTab      string
+		Project        *models.Project
+		Members        []*models.Member
+		UserId         int
+		VapidPublicKey string
 	}
 
 	project, err := database.GetProject(projectId)
@@ -97,11 +99,12 @@ func renderSettingsPage(c *gin.Context, projectId string) {
 	userId, _ := cookies.GetUserId(c, projectId)
 
 	c.HTML(http.StatusOK, "settings.html", page{
-		ProjectId:   project.Id,
-		ProjectName: project.Name,
-		ActiveTab:   "settings",
-		Project:     project,
-		Members:     members,
-		UserId:      userId,
+		ProjectId:      project.Id,
+		ProjectName:    project.Name,
+		ActiveTab:      "settings",
+		Project:        project,
+		Members:        members,
+		UserId:         userId,
+		VapidPublicKey: push.PublicKey(),
 	})
 }

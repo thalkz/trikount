@@ -67,9 +67,15 @@ func handleEditExpense(c *gin.Context, projectId string, members []*models.Membe
 	isTransfer := c.PostForm("is_transfer") == "on" || c.PostForm("isTransfer") == "on"
 	dateStr := c.PostForm("date")
 
-	amount, err := strconv.ParseFloat(amountStr, 64)
+	amount, err := parseFloatInput(amountStr)
 	if err != nil || amount <= 0 {
 		error_helper.HTML(http.StatusBadRequest, fmt.Errorf("invalid expense amount"), c)
+		return
+	}
+
+	splits, splitType, err := parseExpenseSplits(c, members, amount)
+	if err != nil {
+		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	}
 
@@ -91,24 +97,13 @@ func handleEditExpense(c *gin.Context, projectId string, members []*models.Membe
 		return
 	}
 
-	var spendBy []int
-	for _, member := range members {
-		if c.PostForm(fmt.Sprintf("%v", member.Id)) == "on" {
-			spendBy = append(spendBy, member.Id)
-		}
-	}
-	if len(spendBy) == 0 {
-		error_helper.HTML(http.StatusBadRequest, fmt.Errorf("cannot save an expense without participants"), c)
-		return
-	}
-
 	createdAt, err := time.Parse(time.DateOnly, dateStr)
 	if err != nil {
 		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	}
 
-	err = database.EditExpense(projectId, expenseId, title, amount, paidBy, spendBy, isTransfer, createdAt)
+	err = database.EditExpense(projectId, expenseId, title, amount, paidBy, splits, splitType, isTransfer, createdAt)
 	if err != nil {
 		error_helper.HTML(http.StatusInternalServerError, err, c)
 		return

@@ -37,14 +37,20 @@
         <section class="card">
             <div class="card-header">
                 <h2 class="card-title">Répartition</h2>
+                {{if ne .Expense.EffectiveSplitType "equal"}}
+                <span class="badge badge-neutral">{{.Expense.SplitLabel}}</span>
+                {{end}}
             </div>
             <ul class="split-list">
-                {{range .Expense.SpentBy}}
+                {{range .Expense.Splits}}
                 <li>
                     <span>
-                        {{if eq .Id $.UserId}}{{template "username.html" .Name}}{{else}}{{.Name}}{{end}}
+                        {{if eq .Member.Id $.UserId}}{{template "username.html" .Member.Name}}{{else}}{{.Member.Name}}{{end}}
+                        {{if eq $.Expense.EffectiveSplitType "shares"}}
+                        <span class="split-share-tag nums">· {{$.Expense.FormatShareLabel .Weight}}</span>
+                        {{end}}
                     </span>
-                    <strong class="nums">{{$.Expense.FormattedAmountPerMember}}</strong>
+                    <strong class="nums">{{$.Expense.FormattedSplitAmount .Weight}}</strong>
                 </li>
                 {{end}}
             </ul>

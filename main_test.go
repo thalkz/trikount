@@ -318,3 +318,117 @@ func TestPushEndpointsAndAssets(t *testing.T) {
 		t.Fatalf("POST status after unsubscribe expected subscribed=false, got code=%d body=%s", w.Code, w.Body.String())
 	}
 }
+
+func TestUnequalSplitsHTTP(t *testing.T) {
+	origDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpDir := t.TempDir()
+	for _, dir := range []string{"www", "assets", "migrations"} {
+		if err := os.Symlink(filepath.Join(origDir, dir), filepath.Join(tmpDir, dir)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chdir(tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(origDir)
+
+	closeDB, err := database.Setup()
+	if err != nil {
+		t.Fatalf("database setup failed: %v", err)
+	}
+	defer closeDB()
+
+	gin.SetMode(gin.TestMode)
+	r := setupRouter()
+
+	doPost := func(path string, form url.Values) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+
+	w := doPost("/create", url.Values{"name": {"Chalet"}})
+	projectId := strings.Split(w.Header().Get("Location"), "/")[2]
+	doPost(fmt.Sprintf("/t/%s/members/add", projectId), url.Values{"name": {"Alice", "Bob", "Charlie"}})
+
+	// 1. Add expense split by shares (Alice=2, Bob=1, Charlie=1 on 100€)
+	w = doPost(fmt.Sprintf("/t/%s/expenses/add", projectId), url.Values{
+		"name":       {"Courses"},
+		"amount":     {"100.00"},
+		"date":       {"2026-12-13"},
+		"paid_by":    {"1"},
+		"split_type": {"shares"},
+		"share_1":    {"2"},
+		"share_2":    {"1"},
+		"share_3":    {"1"},
+	})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("POST shares expense expected 303, got %d: %s", w.Code, w.Body.String())
+	}
+
+	// Verify detail page renders split badge, share labels, and weighted amounts
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/t/%s/expenses/1", projectId), nil)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	body := w.Body.String()
+	if w.Code != http.StatusOK || !strings.Contains(body, "Par parts") || !strings.Contains(body, "50.00€") || !strings.Contains(body, "25.00€") {
+		t.Fatalf("unexpected detail page for shares split: code=%d", w.Code)
+	}
+
+	// 2. Reject exact split whose sum != total amount
+	w = doPost(fmt.Sprintf("/t/%s/expenses/add", projectId), url.Values{
+		"name":       {"Resto"},
+		"amount":     {"50.00"},
+		"date":       {"2026-12-13"},
+		"paid_by":    {"2"},
+		"split_type": {"exact"},
+		"exact_1":    {"20.00"},
+		"exact_2":    {"20.00"},
+	})
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for mismatched exact amounts, got %d", w.Code)
+	}
+
+	// 3. Accept exact split with French comma decimals summing to total
+	w = doPost(fmt.Sprintf("/t/%s/expenses/add", projectId), url.Values{
+		"name":       {"Resto"},
+		"amount":     {"50,00"},
+		"date":       {"2026-12-13"},
+		"paid_by":    {"2"},
+		"split_type": {"exact"},
+		"exact_1":    {"32,50"},
+		"exact_2":    {"17,50"},
+		"exact_3":    {"0"},
+	})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("POST exact expense expected 303, got %d: %s", w.Code, w.Body.String())
+	}
+
+	exp2, err := database.GetExpense(projectId, 2)
+	if err != nil || exp2.SplitType != "exact" || len(exp2.Splits) != 2 {
+		t.Fatalf("unexpected exact expense: %+v err=%v", exp2, err)
+	}
+
+	// 4. Edit expense 1 from shares to exact
+	w = doPost(fmt.Sprintf("/t/%s/expenses/1/edit", projectId), url.Values{
+		"name":       {"Courses"},
+		"amount":     {"100.00"},
+		"date":       {"2026-12-13"},
+		"paid_by":    {"1"},
+		"split_type": {"exact"},
+		"exact_1":    {"60.00"},
+		"exact_2":    {"40.00"},
+	})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("POST edit to exact expected 303, got %d: %s", w.Code, w.Body.String())
+	}
+	exp1, _ := database.GetExpense(projectId, 1)
+	if exp1.SplitType != "exact" || len(exp1.Splits) != 2 {
+		t.Fatalf("expected exp1 updated to exact with 2 splits, got %+v", exp1)
+	}
+}

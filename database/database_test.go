@@ -1,12 +1,14 @@
 package database
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/thalkz/trikount/models"
 )
 
 func setupTestDB(t *testing.T) {
@@ -110,7 +112,11 @@ func TestAddExpenseAndRemoveMember(t *testing.T) {
 
 	alice, bob, charlie := members[0], members[1], members[2]
 
-	if err := AddExpense("p1", "Dinner", 60.0, alice.Id, []int{alice.Id, bob.Id}, false, time.Now()); err != nil {
+	splits := []models.ExpenseSplit{
+		{Member: *alice, Weight: 1},
+		{Member: *bob, Weight: 1},
+	}
+	if err := AddExpense("p1", "Dinner", 60.0, alice.Id, splits, models.SplitTypeEqual, false, time.Now()); err != nil {
 		t.Fatalf("AddExpense failed: %v", err)
 	}
 
@@ -196,5 +202,96 @@ func TestPushSubscriptionsAndConfig(t *testing.T) {
 	val, err = GetConfig("vapid_public_key")
 	if err != nil || val != "abc123" {
 		t.Fatalf("expected abc123, got %q err=%v", val, err)
+	}
+}
+
+func TestUnequalSplitsSharesAndExact(t *testing.T) {
+	setupTestDB(t)
+
+	if err := CreateProject("p1", "Ski", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Alice", "Bob", "Charlie"} {
+		if err := AddMember("p1", name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	members, err := GetMembers("p1")
+	if err != nil || len(members) != 3 {
+		t.Fatalf("GetMembers failed: %v", err)
+	}
+	alice, bob, charlie := members[0], members[1], members[2]
+
+	// 1. Shares split: 100€ paid by Alice; Alice=2 parts (50€), Bob=1 part (25€), Charlie=1 part (25€)
+	shareSplits := []models.ExpenseSplit{
+		{Member: *alice, Weight: 2},
+		{Member: *bob, Weight: 1},
+		{Member: *charlie, Weight: 1},
+	}
+	if err := AddExpense("p1", "Chalet", 100.0, alice.Id, shareSplits, models.SplitTypeShares, false, time.Now()); err != nil {
+		t.Fatalf("AddExpense shares failed: %v", err)
+	}
+
+	// 2. Exact split: 45€ paid by Bob; Alice=30€, Bob=15€ (Charlie not involved)
+	exactSplits := []models.ExpenseSplit{
+		{Member: *alice, Weight: 30.0},
+		{Member: *bob, Weight: 15.0},
+	}
+	if err := AddExpense("p1", "Resto", 45.0, bob.Id, exactSplits, models.SplitTypeExact, false, time.Now()); err != nil {
+		t.Fatalf("AddExpense exact failed: %v", err)
+	}
+
+	// Verify GetExpense preserves split type and individual weights
+	exp1, err := GetExpense("p1", 1)
+	if err != nil {
+		t.Fatalf("GetExpense 1 failed: %v", err)
+	}
+	if exp1.SplitType != models.SplitTypeShares || len(exp1.Splits) != 3 {
+		t.Fatalf("unexpected exp1: type=%q splits=%d", exp1.SplitType, len(exp1.Splits))
+	}
+	if math.Abs(exp1.SplitAmount(exp1.MemberWeight(alice.Id))-50.0) > 0.001 {
+		t.Fatalf("expected Alice share 50, got %v", exp1.SplitAmount(exp1.MemberWeight(alice.Id)))
+	}
+
+	// Verify GetExpenseWithParts returns weighted parts for Alice (30€ on Resto, 50€ on Chalet)
+	aliceParts, err := GetExpenseWithParts("p1", alice.Id)
+	if err != nil || len(aliceParts) != 2 {
+		t.Fatalf("GetExpenseWithParts failed: len=%d err=%v", len(aliceParts), err)
+	}
+	// Ordered by id desc: Resto (30€) then Chalet (50€)
+	if math.Abs(aliceParts[0].Part-30.0) > 0.001 || math.Abs(aliceParts[1].Part-50.0) > 0.001 {
+		t.Fatalf("unexpected Alice parts: [0]=%v [1]=%v", aliceParts[0].Part, aliceParts[1].Part)
+	}
+
+	// Verify balances:
+	// Alice: paid 100, spent 50 + 30 = 80 -> +20
+	// Bob:   paid 45,  spent 25 + 15 = 40 -> +5
+	// Charlie: paid 0, spent 25 + 0 = 25  -> -25
+	bal, err := GetBalance("p1")
+	if err != nil {
+		t.Fatalf("GetBalance failed: %v", err)
+	}
+	wantBal := map[int]float64{
+		alice.Id:   20.0,
+		bob.Id:     5.0,
+		charlie.Id: -25.0,
+	}
+	for _, m := range bal.Members {
+		if math.Abs(m.Balance()-wantBal[m.Id]) > 0.001 {
+			t.Fatalf("balance mismatch for %s: got %.2f want %.2f", m.Name, m.Balance(), wantBal[m.Id])
+		}
+	}
+
+	// Verify EditExpense can switch split type and update weights
+	newSplits := []models.ExpenseSplit{
+		{Member: *alice, Weight: 1},
+		{Member: *charlie, Weight: 3},
+	}
+	if err := EditExpense("p1", 1, "Chalet", 100.0, alice.Id, newSplits, models.SplitTypeShares, false, time.Now()); err != nil {
+		t.Fatalf("EditExpense failed: %v", err)
+	}
+	exp1Updated, _ := GetExpense("p1", 1)
+	if len(exp1Updated.Splits) != 2 || math.Abs(exp1Updated.SplitAmount(exp1Updated.MemberWeight(charlie.Id))-75.0) > 0.001 {
+		t.Fatalf("unexpected updated splits: %+v", exp1Updated.Splits)
 	}
 }

@@ -7,23 +7,27 @@ import (
 	"github.com/thalkz/trikount/models"
 )
 
-func AddExpense(projectId string, title string, amount float64, paidBy int, spendBy []int, isTransfer bool, createdAt time.Time) error {
+func AddExpense(projectId string, title string, amount float64, paidBy int, splits []models.ExpenseSplit, splitType string, isTransfer bool, createdAt time.Time) error {
+	if splitType == "" {
+		splitType = models.SplitTypeEqual
+	}
+
 	tx, err := db.Begin()
 	if err != nil {
 		return fmt.Errorf("failed to begin tx: %w", err)
 	}
 	defer tx.Rollback()
 
-	row := tx.QueryRow(`INSERT INTO expenses (title, amount, project_id, paid_by, is_transfer, created_at)
-		values($1, $2, $3, $4, $5, $6) RETURNING id`, title, amount, projectId, paidBy, isTransfer, createdAt.Format(time.DateTime))
+	row := tx.QueryRow(`INSERT INTO expenses (title, amount, project_id, paid_by, is_transfer, created_at, split_type)
+		values($1, $2, $3, $4, $5, $6, $7) RETURNING id`, title, amount, projectId, paidBy, isTransfer, createdAt.Format(time.DateTime), splitType)
 	var expenseId int
 	err = row.Scan(&expenseId)
 	if err != nil {
 		return fmt.Errorf("failed to insert expense: %w", err)
 	}
 
-	for _, spenderId := range spendBy {
-		_, err = tx.Exec(`INSERT INTO spent_by (expense_id, member_id) values($1, $2)`, expenseId, spenderId)
+	for _, split := range splits {
+		_, err = tx.Exec(`INSERT INTO spent_by (expense_id, member_id, weight) values($1, $2, $3)`, expenseId, split.Member.Id, split.Weight)
 		if err != nil {
 			return fmt.Errorf("failed to insert spender: %w", err)
 		}
@@ -37,7 +41,11 @@ func AddExpense(projectId string, title string, amount float64, paidBy int, spen
 	return nil
 }
 
-func EditExpense(projectId string, expenseId int, title string, amount float64, paidBy int, spentBy []int, isTransfer bool, createdAt time.Time) error {
+func EditExpense(projectId string, expenseId int, title string, amount float64, paidBy int, splits []models.ExpenseSplit, splitType string, isTransfer bool, createdAt time.Time) error {
+	if splitType == "" {
+		splitType = models.SplitTypeEqual
+	}
+
 	tx, err := db.Begin()
 	if err != nil {
 		return fmt.Errorf("failed to begin tx: %w", err)
@@ -45,9 +53,9 @@ func EditExpense(projectId string, expenseId int, title string, amount float64, 
 	defer tx.Rollback()
 
 	_, err = tx.Exec(`UPDATE expenses 
-		SET title = ?, amount = ?, paid_by = ?, is_transfer = ?, created_at = ? 
+		SET title = ?, amount = ?, paid_by = ?, is_transfer = ?, created_at = ?, split_type = ?
 		WHERE id = ? AND project_id = ?`,
-		title, amount, paidBy, isTransfer, createdAt.Format(time.DateTime), expenseId, projectId)
+		title, amount, paidBy, isTransfer, createdAt.Format(time.DateTime), splitType, expenseId, projectId)
 	if err != nil {
 		return fmt.Errorf("failed to update expense: %w", err)
 	}
@@ -57,8 +65,8 @@ func EditExpense(projectId string, expenseId int, title string, amount float64, 
 		return fmt.Errorf("failed to delete old spent_by: %w", err)
 	}
 
-	for _, spenderId := range spentBy {
-		_, err = tx.Exec(`INSERT INTO spent_by (expense_id, member_id) values($1, $2)`, expenseId, spenderId)
+	for _, split := range splits {
+		_, err = tx.Exec(`INSERT INTO spent_by (expense_id, member_id, weight) values($1, $2, $3)`, expenseId, split.Member.Id, split.Weight)
 		if err != nil {
 			return fmt.Errorf("failed to insert spender: %w", err)
 		}
@@ -131,7 +139,7 @@ func GetExpenses(projectId string) ([]*models.Expense, error) {
 }
 
 func GetExpenseWithParts(projectId string, memberId int) ([]*models.ExpenseWithPart, error) {
-	rows, err := db.Query(`SELECT expenses.id, expenses.title, expenses.amount, members.id, members.name, expenses.is_transfer, expenses.created_at, iif(user_spent.member_id = ? AND v_parts.is_transfer = False, v_parts.amount, 0) as part
+	rows, err := db.Query(`SELECT expenses.id, expenses.title, expenses.amount, members.id, members.name, expenses.is_transfer, expenses.created_at, iif(user_spent.member_id = ? AND v_parts.is_transfer = False, v_parts.amount * user_spent.weight, 0) as part
 			FROM expenses
 			JOIN members ON expenses.paid_by = members.id
 			JOIN v_parts ON v_parts.expense_id = expenses.id		
@@ -176,14 +184,14 @@ func GetTotalSpent(projectId string) (float64, error) {
 }
 
 func GetExpense(projectId string, id int) (*models.Expense, error) {
-	row := db.QueryRow(`SELECT expenses.id, expenses.title, expenses.amount, members.id, members.name, expenses.is_transfer, expenses.created_at
+	row := db.QueryRow(`SELECT expenses.id, expenses.title, expenses.amount, members.id, members.name, expenses.is_transfer, expenses.created_at, expenses.split_type
 		FROM expenses 
 		JOIN members ON expenses.paid_by = members.id
 		WHERE expenses.id = $1 AND expenses.project_id = $2`, id, projectId)
 
 	var expense models.Expense
 	var createdAtStr string
-	err := row.Scan(&expense.Id, &expense.Title, &expense.Amount, &expense.PaidBy.Id, &expense.PaidBy.Name, &expense.IsTransfer, &createdAtStr)
+	err := row.Scan(&expense.Id, &expense.Title, &expense.Amount, &expense.PaidBy.Id, &expense.PaidBy.Name, &expense.IsTransfer, &createdAtStr, &expense.SplitType)
 	if err != nil {
 		return nil, fmt.Errorf("failed to scan expense: %w", err)
 	}
@@ -197,7 +205,7 @@ func GetExpense(projectId string, id int) (*models.Expense, error) {
 		return nil, fmt.Errorf("failed to get expense: %w", err)
 	}
 
-	rows, err := db.Query(`SELECT members.id, members.name 
+	rows, err := db.Query(`SELECT members.id, members.name, spent_by.weight
 		FROM spent_by
 		JOIN members ON spent_by.member_id = members.id
 		WHERE spent_by.expense_id = $1`, id)
@@ -208,11 +216,16 @@ func GetExpense(projectId string, id int) (*models.Expense, error) {
 
 	for rows.Next() {
 		var member models.Member
-		err = rows.Scan(&member.Id, &member.Name)
+		var weight float64
+		err = rows.Scan(&member.Id, &member.Name, &weight)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan spent_by member: %w", err)
 		}
 		expense.SpentBy = append(expense.SpentBy, &member)
+		expense.Splits = append(expense.Splits, &models.ExpenseSplit{
+			Member: member,
+			Weight: weight,
+		})
 	}
 
 	err = rows.Err()

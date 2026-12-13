@@ -59,16 +59,66 @@
                     <div class="field-label">
                         <span>Pour qui ?</span>
                         <button type="button" id="toggle-all-btn" class="btn-link">Tout décocher</button>
+                        <button type="button" id="exact-equal-btn" class="btn-link" hidden>Répartir également</button>
                     </div>
-                    <div class="pill-group" id="participants-group">
-                        {{range .Members}}
-                        <div class="pill-option pill-option--check">
-                            <input type="checkbox" id="spent_{{.Id}}" name="{{.Id}}"
-                                {{if $.Expense.HasSpent .Id}}checked{{end}}>
-                            <label for="spent_{{.Id}}">{{.Name}}</label>
+
+                    <input type="hidden" id="split-type-input" name="split_type" value="{{.Expense.EffectiveSplitType}}">
+
+                    <div class="segmented" role="tablist" aria-label="Mode de répartition">
+                        <button type="button" role="tab" class="segmented-btn" data-split-mode="equal">Égal</button>
+                        <button type="button" role="tab" class="segmented-btn" data-split-mode="shares">Parts</button>
+                        <button type="button" role="tab" class="segmented-btn" data-split-mode="exact">Montants</button>
+                    </div>
+
+                    <div id="split-panel-equal">
+                        <div class="pill-group" id="participants-group">
+                            {{range .Members}}
+                            <div class="pill-option pill-option--check">
+                                <input type="checkbox" id="spent_{{.Id}}" name="{{.Id}}"
+                                    {{if $.Expense.HasSpent .Id}}checked{{end}}>
+                                <label for="spent_{{.Id}}">{{.Name}}</label>
+                            </div>
+                            {{end}}
                         </div>
-                        {{end}}
                     </div>
+
+                    <div id="split-panel-shares" hidden>
+                        <div class="split-input-list">
+                            {{range .Members}}
+                            <div class="split-input-row" data-member-id="{{.Id}}">
+                                <div class="split-member-info">
+                                    <span class="split-member-name">{{.Name}}</span>
+                                    <span class="split-member-preview nums" data-share-preview="{{.Id}}"></span>
+                                </div>
+                                <div class="stepper">
+                                    <button type="button" class="stepper-btn" data-step="-1" data-target="share_{{.Id}}" aria-label="Retirer une part à {{.Name}}">−</button>
+                                    <input class="split-num-input nums" type="number" min="0" step="any" inputmode="decimal"
+                                        id="share_{{.Id}}" name="share_{{.Id}}" value="{{$.Expense.MemberShareValue .Id}}"
+                                        data-share-input="{{.Id}}" aria-label="Parts de {{.Name}}">
+                                    <button type="button" class="stepper-btn" data-step="1" data-target="share_{{.Id}}" aria-label="Ajouter une part à {{.Name}}">+</button>
+                                </div>
+                            </div>
+                            {{end}}
+                        </div>
+                    </div>
+
+                    <div id="split-panel-exact" hidden>
+                        <div class="split-input-list">
+                            {{range .Members}}
+                            <div class="split-input-row" data-member-id="{{.Id}}">
+                                <label class="split-member-name" for="exact_{{.Id}}">{{.Name}}</label>
+                                <div class="split-exact-wrap">
+                                    <input class="split-num-input split-num-input--exact nums" type="number" min="0" step="0.01" inputmode="decimal"
+                                        id="exact_{{.Id}}" name="exact_{{.Id}}" placeholder="0.00"
+                                        value="{{$.Expense.MemberExactValue .Id}}" data-exact-input="{{.Id}}">
+                                    <span class="split-exact-currency">€</span>
+                                </div>
+                            </div>
+                            {{end}}
+                        </div>
+                        <div id="exact-summary" class="split-summary nums"></div>
+                    </div>
+
                     <p id="participants-error" style="display: none; margin: 4px 0 0; font-size: 13px; color: var(--danger); font-weight: 600;">
                         Sélectionne au moins un participant.
                     </p>
@@ -108,13 +158,46 @@
 
     <script>
         (function () {
+            var amountInput = document.getElementById("amount");
+            var splitTypeInput = document.getElementById("split-type-input");
+            var modeButtons = Array.prototype.slice.call(document.querySelectorAll("[data-split-mode]"));
+            var panels = {
+                equal: document.getElementById("split-panel-equal"),
+                shares: document.getElementById("split-panel-shares"),
+                exact: document.getElementById("split-panel-exact")
+            };
             var group = document.getElementById("participants-group");
             var toggleBtn = document.getElementById("toggle-all-btn");
+            var exactEqualBtn = document.getElementById("exact-equal-btn");
+            var exactSummary = document.getElementById("exact-summary");
             var errorEl = document.getElementById("participants-error");
             var form = document.getElementById("expense-form");
 
+            var shareInputs = Array.prototype.slice.call(document.querySelectorAll("[data-share-input]"));
+            var exactInputs = Array.prototype.slice.call(document.querySelectorAll("[data-exact-input]"));
+            var stepperBtns = Array.prototype.slice.call(document.querySelectorAll(".stepper-btn"));
+
+            function parseNum(val) {
+                if (typeof val !== "string") return 0;
+                var n = parseFloat(val.replace(",", "."));
+                return isNaN(n) || n < 0 ? 0 : n;
+            }
+
+            function formatEuro(val) {
+                return val.toFixed(2) + "€";
+            }
+
             function getCheckboxes() {
                 return Array.prototype.slice.call(group.querySelectorAll('input[type="checkbox"]'));
+            }
+
+            function hideError() {
+                errorEl.style.display = "none";
+            }
+
+            function showError(msg) {
+                errorEl.textContent = msg;
+                errorEl.style.display = "block";
             }
 
             function syncToggleLabel() {
@@ -122,9 +205,163 @@
                 var allChecked = boxes.length > 0 && boxes.every(function (b) { return b.checked; });
                 toggleBtn.textContent = allChecked ? "Tout décocher" : "Tout cocher";
                 if (boxes.some(function (b) { return b.checked; })) {
-                    errorEl.style.display = "none";
+                    hideError();
                 }
             }
+
+            function updateSharePreviews() {
+                var totalAmount = parseNum(amountInput.value);
+                var totalWeight = 0;
+                shareInputs.forEach(function (inp) {
+                    totalWeight += parseNum(inp.value);
+                });
+                shareInputs.forEach(function (inp) {
+                    var memberId = inp.getAttribute("data-share-input");
+                    var preview = document.querySelector('[data-share-preview="' + memberId + '"]');
+                    if (!preview) return;
+                    var w = parseNum(inp.value);
+                    if (w <= 0 || totalWeight <= 0 || totalAmount <= 0) {
+                        preview.textContent = w > 0 ? "" : "Exclu";
+                    } else {
+                        preview.textContent = formatEuro(totalAmount * w / totalWeight);
+                    }
+                });
+            }
+
+            function updateExactSummary() {
+                var totalAmount = parseNum(amountInput.value);
+                var sum = 0;
+                exactInputs.forEach(function (inp) {
+                    sum += parseNum(inp.value);
+                });
+                if (totalAmount <= 0) {
+                    exactSummary.className = "split-summary nums";
+                    exactSummary.textContent = "Total réparti : " + formatEuro(sum);
+                    return;
+                }
+                var diff = Math.round((totalAmount - sum) * 100) / 100;
+                if (Math.abs(diff) <= 0.01) {
+                    exactSummary.className = "split-summary is-ok nums";
+                    exactSummary.textContent = "Équilibré : " + formatEuro(sum) + " / " + formatEuro(totalAmount) + " ✓";
+                    hideError();
+                } else if (diff > 0) {
+                    exactSummary.className = "split-summary is-warn nums";
+                    exactSummary.textContent = "Réparti : " + formatEuro(sum) + " / " + formatEuro(totalAmount) + " · Reste " + formatEuro(diff);
+                } else {
+                    exactSummary.className = "split-summary is-error nums";
+                    exactSummary.textContent = "Réparti : " + formatEuro(sum) + " / " + formatEuro(totalAmount) + " · Dépassement de " + formatEuro(-diff);
+                }
+            }
+
+            function fillExactFromWeights(weightsById) {
+                var totalAmount = parseNum(amountInput.value);
+                if (totalAmount <= 0) return;
+
+                var active = [];
+                var totalWeight = 0;
+                exactInputs.forEach(function (inp) {
+                    var id = inp.getAttribute("data-exact-input");
+                    var w = weightsById[id] || 0;
+                    if (w > 0) {
+                        active.push({ input: inp, weight: w });
+                        totalWeight += w;
+                    } else {
+                        inp.value = "";
+                    }
+                });
+                if (active.length === 0 || totalWeight <= 0) return;
+
+                var totalCents = Math.round(totalAmount * 100);
+                var assignedCents = 0;
+                for (var i = 0; i < active.length; i++) {
+                    var cents;
+                    if (i === active.length - 1) {
+                        cents = totalCents - assignedCents;
+                    } else {
+                        cents = Math.floor(totalCents * active[i].weight / totalWeight);
+                        assignedCents += cents;
+                    }
+                    active[i].input.value = (cents / 100).toFixed(2);
+                }
+                updateExactSummary();
+            }
+
+            var currentMode = splitTypeInput.value || "equal";
+
+            function setMode(nextMode, isInit) {
+                var prevMode = currentMode;
+
+                if (!isInit && prevMode !== nextMode) {
+                    if (prevMode === "equal" && nextMode === "shares") {
+                        var boxes = getCheckboxes();
+                        boxes.forEach(function (box) {
+                            var inp = document.getElementById("share_" + box.name);
+                            if (!inp) return;
+                            var cur = parseNum(inp.value);
+                            if (box.checked && cur <= 0) inp.value = "1";
+                            if (!box.checked) inp.value = "0";
+                        });
+                    } else if (prevMode === "shares" && nextMode === "equal") {
+                        shareInputs.forEach(function (inp) {
+                            var id = inp.getAttribute("data-share-input");
+                            var box = document.getElementById("spent_" + id);
+                            if (box) box.checked = parseNum(inp.value) > 0;
+                        });
+                        syncToggleLabel();
+                    } else if (prevMode === "exact" && nextMode === "equal") {
+                        var hasAnyExact = exactInputs.some(function (inp) { return parseNum(inp.value) > 0; });
+                        if (hasAnyExact) {
+                            exactInputs.forEach(function (inp) {
+                                var id = inp.getAttribute("data-exact-input");
+                                var box = document.getElementById("spent_" + id);
+                                if (box) box.checked = parseNum(inp.value) > 0;
+                            });
+                            syncToggleLabel();
+                        }
+                    } else if (nextMode === "exact") {
+                        var alreadyFilled = exactInputs.some(function (inp) { return parseNum(inp.value) > 0; });
+                        if (!alreadyFilled) {
+                            var weights = {};
+                            if (prevMode === "shares") {
+                                shareInputs.forEach(function (inp) {
+                                    weights[inp.getAttribute("data-share-input")] = parseNum(inp.value);
+                                });
+                            } else {
+                                getCheckboxes().forEach(function (box) {
+                                    weights[box.name] = box.checked ? 1 : 0;
+                                });
+                            }
+                            fillExactFromWeights(weights);
+                        }
+                    }
+                }
+
+                currentMode = nextMode;
+                splitTypeInput.value = nextMode;
+
+                modeButtons.forEach(function (btn) {
+                    var active = btn.getAttribute("data-split-mode") === nextMode;
+                    btn.classList.toggle("is-active", active);
+                    btn.setAttribute("aria-selected", active ? "true" : "false");
+                });
+
+                Object.keys(panels).forEach(function (k) {
+                    panels[k].hidden = (k !== nextMode);
+                });
+
+                toggleBtn.hidden = (nextMode !== "equal");
+                exactEqualBtn.hidden = (nextMode !== "exact");
+
+                hideError();
+                updateSharePreviews();
+                updateExactSummary();
+            }
+
+            modeButtons.forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    setMode(btn.getAttribute("data-split-mode"), false);
+                });
+            });
 
             toggleBtn.onclick = function () {
                 var boxes = getCheckboxes();
@@ -133,14 +370,83 @@
                 syncToggleLabel();
             };
 
+            exactEqualBtn.onclick = function () {
+                var weights = {};
+                var anyPositive = exactInputs.some(function (inp) { return parseNum(inp.value) > 0; });
+                exactInputs.forEach(function (inp) {
+                    var id = inp.getAttribute("data-exact-input");
+                    weights[id] = anyPositive ? (parseNum(inp.value) > 0 ? 1 : 0) : 1;
+                });
+                // If only some had values, split equally across everyone
+                if (anyPositive) {
+                    exactInputs.forEach(function (inp) {
+                        weights[inp.getAttribute("data-exact-input")] = 1;
+                    });
+                }
+                fillExactFromWeights(weights);
+            };
+
+            stepperBtns.forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    var target = document.getElementById(btn.getAttribute("data-target"));
+                    if (!target) return;
+                    var delta = parseFloat(btn.getAttribute("data-step"));
+                    var cur = parseNum(target.value);
+                    var next = Math.max(0, Math.round((cur + delta) * 100) / 100);
+                    target.value = String(next);
+                    hideError();
+                    updateSharePreviews();
+                });
+            });
+
+            shareInputs.forEach(function (inp) {
+                inp.addEventListener("input", function () {
+                    hideError();
+                    updateSharePreviews();
+                });
+            });
+
+            exactInputs.forEach(function (inp) {
+                inp.addEventListener("input", function () {
+                    hideError();
+                    updateExactSummary();
+                });
+            });
+
+            amountInput.addEventListener("input", function () {
+                updateSharePreviews();
+                updateExactSummary();
+            });
+
             group.addEventListener("change", syncToggleLabel);
             syncToggleLabel();
+            setMode(currentMode, true);
 
             form.addEventListener("submit", function (e) {
-                var anyChecked = getCheckboxes().some(function (b) { return b.checked; });
-                if (!anyChecked) {
-                    e.preventDefault();
-                    errorEl.style.display = "block";
+                if (currentMode === "equal") {
+                    var anyChecked = getCheckboxes().some(function (b) { return b.checked; });
+                    if (!anyChecked) {
+                        e.preventDefault();
+                        showError("Sélectionne au moins un participant.");
+                    }
+                } else if (currentMode === "shares") {
+                    var totalShares = 0;
+                    shareInputs.forEach(function (inp) { totalShares += parseNum(inp.value); });
+                    if (totalShares <= 0) {
+                        e.preventDefault();
+                        showError("Indique au moins une part supérieure à 0.");
+                    }
+                } else if (currentMode === "exact") {
+                    var totalAmount = parseNum(amountInput.value);
+                    var sum = 0;
+                    exactInputs.forEach(function (inp) { sum += parseNum(inp.value); });
+                    if (sum <= 0) {
+                        e.preventDefault();
+                        showError("Indique au moins un montant supérieur à 0.");
+                    } else if (Math.abs(sum - totalAmount) > 0.015) {
+                        e.preventDefault();
+                        showError("La somme des montants (" + formatEuro(sum) + ") doit être égale au montant total (" + formatEuro(totalAmount) + ").");
+                    }
                 }
             });
         })();

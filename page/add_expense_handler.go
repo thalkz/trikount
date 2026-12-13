@@ -57,30 +57,24 @@ func AddExpensePost() gin.HandlerFunc {
 
 		isTransfer := c.PostForm("is_transfer") == "on"
 
-		var spentBy []int
-		for _, member := range members {
-			if c.PostForm(fmt.Sprintf("%v", member.Id)) == "on" {
-				spentBy = append(spentBy, member.Id)
-			}
-		}
-		if len(spentBy) == 0 {
-			error_helper.HTML(http.StatusBadRequest, fmt.Errorf("cannot add an expense without participants"), c)
-			return
-		}
-
-		handleAddExpense(c, projectId, title, members, spentBy, isTransfer)
+		handleAddExpense(c, projectId, title, members, isTransfer)
 	}
 }
 
-func handleAddExpense(c *gin.Context, projectId string, title string, members []*models.Member, spentBy []int, isTransfer bool) {
-	amountStr := c.PostForm("amount")
-	amount, err := strconv.ParseFloat(amountStr, 64)
+func handleAddExpense(c *gin.Context, projectId string, title string, members []*models.Member, isTransfer bool) {
+	amount, err := parseFloatInput(c.PostForm("amount"))
 	if err != nil {
 		err = fmt.Errorf("failed to parse amount: %w", err)
 		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	} else if amount <= 0 {
 		err = fmt.Errorf("cannot add an expense with amount <= 0")
+		error_helper.HTML(http.StatusBadRequest, err, c)
+		return
+	}
+
+	splits, splitType, err := parseExpenseSplits(c, members, amount)
+	if err != nil {
 		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	}
@@ -114,7 +108,7 @@ func handleAddExpense(c *gin.Context, projectId string, title string, members []
 		return
 	}
 
-	err = database.AddExpense(projectId, title, amount, paidBy, spentBy, isTransfer, createdAt)
+	err = database.AddExpense(projectId, title, amount, paidBy, splits, splitType, isTransfer, createdAt)
 	if err != nil {
 		error_helper.HTML(http.StatusInternalServerError, err, c)
 		return
@@ -193,6 +187,7 @@ func renderAddExpensePage(c *gin.Context, projectId string, title string, member
 			Amount:     amount,
 			PaidBy:     *paidByMember,
 			SpentBy:    spendByMembers,
+			SplitType:  models.SplitTypeEqual,
 			IsTransfer: isTransfer,
 		},
 	})

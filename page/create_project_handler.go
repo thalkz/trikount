@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 	"github.com/thalkz/trikount/cookies"
 	"github.com/thalkz/trikount/database"
 	"github.com/thalkz/trikount/error_helper"
@@ -59,7 +58,7 @@ func findAvailableProjectId() (string, error) {
 		projectId := hash.NewHash(projectIdLength)
 		exists, err := database.CheckExists(projectId)
 		if err != nil {
-			return "", errors.Wrap(err, "failed to check if project id exists")
+			return "", fmt.Errorf("failed to check if project id exists: %w", err)
 		}
 		if !exists {
 			return projectId, nil

@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 )
 
 func toCookieKey(projectId string) string {
@@ -34,11 +33,11 @@ func UnsetUserId(c *gin.Context, projectId string) {
 func GetUserId(c *gin.Context, projectId string) (int, error) {
 	userIdStr, exists := c.GetQuery("user_id")
 	if exists && userIdStr == "" {
-		return -1, errors.Errorf("user_id is being unset")
+		return -1, fmt.Errorf("user_id is being unset")
 	} else if exists {
 		userId, err := strconv.Atoi(userIdStr)
 		if err != nil {
-			return -1, errors.Wrapf(err, "failed to parse user_id %v", userIdStr)
+			return -1, fmt.Errorf("failed to parse user_id %v: %w", userIdStr, err)
 		}
 		return userId, nil
 	}
@@ -46,12 +45,12 @@ func GetUserId(c *gin.Context, projectId string) (int, error) {
 	key := toCookieKey(projectId)
 	cookieUserIdStr, err := c.Cookie(key)
 	if err != nil {
-		return -1, errors.Wrapf(err, "failed to get userId from key=%v", key)
+		return -1, fmt.Errorf("failed to get userId from key=%v: %w", key, err)
 	}
 
 	userId, err := strconv.Atoi(cookieUserIdStr)
 	if err != nil {
-		return -1, errors.Wrapf(err, "failed to parse userId %v", cookieUserIdStr)
+		return -1, fmt.Errorf("failed to parse userId %v: %w", cookieUserIdStr, err)
 	}
 
 	return userId, nil

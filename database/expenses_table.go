@@ -1,16 +1,16 @@
 package database
 
 import (
+	"fmt"
 	"time"
 
-	"github.com/pkg/errors"
 	"github.com/thalkz/trikount/models"
 )
 
 func AddExpense(projectId string, title string, amount float64, paidBy int, spendBy []int, isTransfer bool, createdAt time.Time) error {
 	tx, err := db.Begin()
 	if err != nil {
-		return errors.Wrap(err, "failed to begin tx")
+		return fmt.Errorf("failed to begin tx: %w", err)
 	}
 	defer tx.Rollback()
 
@@ -19,19 +19,19 @@ func AddExpense(projectId string, title string, amount float64, paidBy int, spen
 	var expenseId int
 	err = row.Scan(&expenseId)
 	if err != nil {
-		return errors.Wrap(err, "failed to insert expense")
+		return fmt.Errorf("failed to insert expense: %w", err)
 	}
 
 	for _, spenderId := range spendBy {
 		_, err = tx.Exec(`INSERT INTO spent_by (expense_id, member_id) values($1, $2)`, expenseId, spenderId)
 		if err != nil {
-			return errors.Wrap(err, "failed to insert spender")
+			return fmt.Errorf("failed to insert spender: %w", err)
 		}
 	}
 
 	err = tx.Commit()
 	if err != nil {
-		return errors.Wrap(err, "failed to commit tx")
+		return fmt.Errorf("failed to commit tx: %w", err)
 	}
 
 	return nil
@@ -40,7 +40,7 @@ func AddExpense(projectId string, title string, amount float64, paidBy int, spen
 func EditExpense(projectId string, expenseId int, title string, amount float64, paidBy int, spentBy []int, isTransfer bool, createdAt time.Time) error {
 	tx, err := db.Begin()
 	if err != nil {
-		return errors.Wrap(err, "failed to begin tx")
+		return fmt.Errorf("failed to begin tx: %w", err)
 	}
 	defer tx.Rollback()
 
@@ -49,24 +49,24 @@ func EditExpense(projectId string, expenseId int, title string, amount float64, 
 		WHERE id = ? AND project_id = ?`,
 		title, amount, paidBy, isTransfer, createdAt.Format(time.DateTime), expenseId, projectId)
 	if err != nil {
-		return errors.Wrap(err, "failed to update expense")
+		return fmt.Errorf("failed to update expense: %w", err)
 	}
 
 	_, err = tx.Exec(`DELETE FROM spent_by WHERE expense_id = $1`, expenseId)
 	if err != nil {
-		return errors.Wrap(err, "failed to delete old spent_by")
+		return fmt.Errorf("failed to delete old spent_by: %w", err)
 	}
 
 	for _, spenderId := range spentBy {
 		_, err = tx.Exec(`INSERT INTO spent_by (expense_id, member_id) values($1, $2)`, expenseId, spenderId)
 		if err != nil {
-			return errors.Wrap(err, "failed to insert spender")
+			return fmt.Errorf("failed to insert spender: %w", err)
 		}
 	}
 
 	err = tx.Commit()
 	if err != nil {
-		return errors.Wrap(err, "failed to commit tx")
+		return fmt.Errorf("failed to commit tx: %w", err)
 	}
 
 	return nil
@@ -75,23 +75,23 @@ func EditExpense(projectId string, expenseId int, title string, amount float64, 
 func DeleteExpense(projectId string, expenseId int) error {
 	tx, err := db.Begin()
 	if err != nil {
-		return errors.Wrap(err, "failed to begin tx")
+		return fmt.Errorf("failed to begin tx: %w", err)
 	}
 	defer tx.Rollback()
 
 	_, err = tx.Exec("DELETE FROM expenses WHERE id = ? AND project_id = ?", expenseId, projectId)
 	if err != nil {
-		return errors.Wrap(err, "failed to delete from expenses")
+		return fmt.Errorf("failed to delete from expenses: %w", err)
 	}
 
 	_, err = tx.Exec("DELETE FROM spent_by WHERE expense_id = ?", expenseId)
 	if err != nil {
-		return errors.Wrap(err, "failed to delete from spent_by")
+		return fmt.Errorf("failed to delete from spent_by: %w", err)
 	}
 
 	err = tx.Commit()
 	if err != nil {
-		return errors.Wrap(err, "failed to commit tx")
+		return fmt.Errorf("failed to commit tx: %w", err)
 	}
 
 	return nil
@@ -104,7 +104,7 @@ func GetExpenses(projectId string) ([]*models.Expense, error) {
 		WHERE expenses.project_id = $1
 		ORDER BY expenses.created_at desc, expenses.id desc`, projectId)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to get expenses")
+		return nil, fmt.Errorf("failed to get expenses: %w", err)
 	}
 	defer rows.Close()
 
@@ -114,17 +114,17 @@ func GetExpenses(projectId string) ([]*models.Expense, error) {
 		var createdAtStr string
 		err := rows.Scan(&expense.Id, &expense.Title, &expense.Amount, &expense.PaidBy.Id, &expense.PaidBy.Name, &expense.IsTransfer, &createdAtStr)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed to scan expense row")
+			return nil, fmt.Errorf("failed to scan expense row: %w", err)
 		}
 		expense.CreatedAt, err = time.Parse(time.DateTime, createdAtStr)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed to parse time")
+			return nil, fmt.Errorf("failed to parse time: %w", err)
 		}
 		expenses = append(expenses, &expense)
 	}
 	err = rows.Err()
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to scan expenses")
+		return nil, fmt.Errorf("failed to scan expenses: %w", err)
 	}
 
 	return expenses, nil
@@ -139,7 +139,7 @@ func GetExpenseWithParts(projectId string, memberId int) ([]*models.ExpenseWithP
 		WHERE expenses.project_id = ?
 		ORDER BY expenses.created_at desc, expenses.id desc`, memberId, memberId, projectId)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to get expense with parts")
+		return nil, fmt.Errorf("failed to get expense with parts: %w", err)
 	}
 	defer rows.Close()
 
@@ -149,17 +149,17 @@ func GetExpenseWithParts(projectId string, memberId int) ([]*models.ExpenseWithP
 		var createdAtStr string
 		err := rows.Scan(&expense.Id, &expense.Title, &expense.Amount, &expense.PaidBy.Id, &expense.PaidBy.Name, &expense.IsTransfer, &createdAtStr, &expense.Part)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed to scan expense row")
+			return nil, fmt.Errorf("failed to scan expense row: %w", err)
 		}
 		expense.CreatedAt, err = time.Parse(time.DateTime, createdAtStr)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed to parse time")
+			return nil, fmt.Errorf("failed to parse time: %w", err)
 		}
 		expenseWithParts = append(expenseWithParts, &expense)
 	}
 	err = rows.Err()
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to scan expense with parts")
+		return nil, fmt.Errorf("failed to scan expense with parts: %w", err)
 	}
 
 	return expenseWithParts, nil
@@ -170,7 +170,7 @@ func GetTotalSpent(projectId string) (float64, error) {
 	var total float64
 	err := row.Scan(&total)
 	if err != nil {
-		return 0.0, errors.Wrap(err, "failed to scan total expense")
+		return 0.0, fmt.Errorf("failed to scan total expense: %w", err)
 	}
 	return total, nil
 }
@@ -185,16 +185,16 @@ func GetExpense(projectId string, id int) (*models.Expense, error) {
 	var createdAtStr string
 	err := row.Scan(&expense.Id, &expense.Title, &expense.Amount, &expense.PaidBy.Id, &expense.PaidBy.Name, &expense.IsTransfer, &createdAtStr)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to scan expense")
+		return nil, fmt.Errorf("failed to scan expense: %w", err)
 	}
 	expense.CreatedAt, err = time.Parse(time.DateTime, createdAtStr)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to parse time")
+		return nil, fmt.Errorf("failed to parse time: %w", err)
 	}
 
 	err = row.Err()
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to get expense")
+		return nil, fmt.Errorf("failed to get expense: %w", err)
 	}
 
 	rows, err := db.Query(`SELECT members.id, members.name 
@@ -202,7 +202,7 @@ func GetExpense(projectId string, id int) (*models.Expense, error) {
 		JOIN members ON spent_by.member_id = members.id
 		WHERE spent_by.expense_id = $1`, id)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to get spent_by members")
+		return nil, fmt.Errorf("failed to get spent_by members: %w", err)
 	}
 	defer rows.Close()
 
@@ -210,14 +210,14 @@ func GetExpense(projectId string, id int) (*models.Expense, error) {
 		var member models.Member
 		err = rows.Scan(&member.Id, &member.Name)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed to scan spent_by member")
+			return nil, fmt.Errorf("failed to scan spent_by member: %w", err)
 		}
 		expense.SpentBy = append(expense.SpentBy, &member)
 	}
 
 	err = rows.Err()
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to get spent_by members")
+		return nil, fmt.Errorf("failed to get spent_by members: %w", err)
 	}
 
 	return &expense, nil
@@ -231,7 +231,7 @@ func GetBalance(projectId string) (*models.Balance, error) {
   			LEFT JOIN v_spent_balance ON members.id = v_spent_balance.member_id
 			WHERE members.project_id = $1;`, projectId)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to get spent balance")
+		return nil, fmt.Errorf("failed to get spent balance: %w", err)
 	}
 	defer rows.Close()
 
@@ -240,14 +240,14 @@ func GetBalance(projectId string) (*models.Balance, error) {
 		var memberBalance models.MemberBalance
 		err = rows.Scan(&memberBalance.Id, &memberBalance.Name, &memberBalance.Paid, &memberBalance.Spent, &memberBalance.NoTransferSpent)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed to scan row")
+			return nil, fmt.Errorf("failed to scan row: %w", err)
 		}
 		balance = append(balance, &memberBalance)
 	}
 
 	err = rows.Err()
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to get spent balance")
+		return nil, fmt.Errorf("failed to get spent balance: %w", err)
 	}
 	return &models.Balance{Members: balance}, nil
 }

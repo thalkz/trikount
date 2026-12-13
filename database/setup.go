@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-
-	"github.com/pkg/errors"
 )
 
 var db *sql.DB
@@ -14,17 +12,17 @@ var db *sql.DB
 func Setup() (func() error, error) {
 	err := os.Mkdir("data", os.ModePerm)
 	if err != nil && !os.IsExist(err) {
-		return nil, errors.Wrap(err, "failed to create folder")
+		return nil, fmt.Errorf("failed to create folder: %w", err)
 	}
 
 	db, err = sql.Open("sqlite3", "data/data.db")
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to open database")
+		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
 
 	err = runAllMigrations()
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to migrate database")
+		return nil, fmt.Errorf("failed to migrate database: %w", err)
 	}
 
 	return db.Close, nil
@@ -38,7 +36,7 @@ func runAllMigrations() error {
 	for {
 		userVersion, err := getUserVersion()
 		if err != nil {
-			return errors.Wrap(err, "failed to get migration filename")
+			return fmt.Errorf("failed to get migration filename: %w", err)
 		}
 		log.Printf("INFO: Current database user_version is %v", userVersion)
 		filename := fmt.Sprintf("migrations/%v.sql", userVersion)
@@ -57,7 +55,7 @@ func runAllMigrations() error {
 		log.Printf("INFO: Executing migration with file %s...", filename)
 		err = runMigrationScript(filename)
 		if err != nil {
-			return errors.Wrapf(err, "failed to run migration %s", filename)
+			return fmt.Errorf("failed to run migration %s: %w", filename, err)
 		}
 		log.Printf("INFO: Migration successful !")
 	}
@@ -69,7 +67,7 @@ func getUserVersion() (int, error) {
 	var userVersion int
 	err := row.Scan(&userVersion)
 	if err != nil {
-		return 0, errors.Wrap(err, "failed to read user_version")
+		return 0, fmt.Errorf("failed to read user_version: %w", err)
 	}
 	return userVersion, nil
 }
@@ -82,24 +80,24 @@ func fileExists(filename string) bool {
 func runMigrationScript(filename string) error {
 	contentBytes, err := os.ReadFile(filename)
 	if err != nil {
-		return errors.Wrap(err, "failed to read migration file")
+		return fmt.Errorf("failed to read migration file: %w", err)
 	}
 	contentStr := string(contentBytes)
 
 	tx, err := db.Begin()
-	defer tx.Rollback()
 	if err != nil {
-		return errors.Wrap(err, "failed to begin tx")
+		return fmt.Errorf("failed to begin tx: %w", err)
 	}
+	defer tx.Rollback()
 
 	_, err = tx.Exec(contentStr)
 	if err != nil {
-		return errors.Wrap(err, "failed to execute migration")
+		return fmt.Errorf("failed to execute migration: %w", err)
 	}
 
 	err = tx.Commit()
 	if err != nil {
-		return errors.Wrap(err, "failed to commit migration")
+		return fmt.Errorf("failed to commit migration: %w", err)
 	}
 	return nil
 }

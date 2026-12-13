@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 	"github.com/thalkz/trikount/cookies"
 	"github.com/thalkz/trikount/database"
 	"github.com/thalkz/trikount/error_helper"
@@ -76,7 +75,7 @@ func handleAddExpense(c *gin.Context, projectId string, title string, members []
 	amountStr := c.PostForm("amount")
 	amount, err := strconv.ParseFloat(amountStr, 64)
 	if err != nil {
-		err = errors.Wrap(err, "failed to parse amount")
+		err = fmt.Errorf("failed to parse amount: %w", err)
 		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	} else if amount <= 0 {
@@ -88,7 +87,7 @@ func handleAddExpense(c *gin.Context, projectId string, title string, members []
 	paidByStr := c.PostForm("paid_by")
 	paidBy, err := strconv.Atoi(paidByStr)
 	if err != nil {
-		err = errors.Wrap(err, "failed to parse paid_by")
+		err = fmt.Errorf("failed to parse paid_by: %w", err)
 		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	}

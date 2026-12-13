@@ -6,14 +6,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pkg/errors"
 	"github.com/thalkz/trikount/models"
 )
 
 func CreateProject(id, name string, createdAt time.Time) error {
 	_, err := db.Exec(`INSERT INTO projects (id, name, created_at) values($1, $2, $3)`, id, name, createdAt.Format(time.UnixDate))
 	if err != nil {
-		return errors.Wrap(err, "failed to insert project")
+		return fmt.Errorf("failed to insert project: %w", err)
 	}
 	return nil
 }
@@ -21,7 +20,7 @@ func CreateProject(id, name string, createdAt time.Time) error {
 func DeleteProject(id string) error {
 	_, err := db.Exec(`DELETE FROM projects WHERE id = $1`, id)
 	if err != nil {
-		return errors.Wrap(err, "failed to delete project")
+		return fmt.Errorf("failed to delete project: %w", err)
 	}
 	return nil
 }
@@ -32,7 +31,7 @@ func CheckExists(id string) (bool, error) {
 	if err == sql.ErrNoRows {
 		return false, nil
 	} else if err != nil {
-		return false, errors.Wrap(err, "failed to check project exists")
+		return false, fmt.Errorf("failed to check project exists: %w", err)
 	}
 	return true, nil
 }
@@ -43,11 +42,11 @@ func GetProject(id string) (*models.Project, error) {
 	var createdAtStr string
 	err := row.Scan(&project.Id, &project.Name, &createdAtStr)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to get project")
+		return nil, fmt.Errorf("failed to get project: %w", err)
 	}
 	project.CreatedAt, err = time.Parse(time.UnixDate, createdAtStr)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to parse time")
+		return nil, fmt.Errorf("failed to parse time: %w", err)
 	}
 
 	return &project, nil
@@ -56,7 +55,7 @@ func GetProject(id string) (*models.Project, error) {
 func RenameProject(projectId string, name string) error {
 	_, err := db.Exec(`UPDATE projects SET name = $1 WHERE id = $2`, name, projectId)
 	if err != nil {
-		return errors.Wrap(err, "failed to rename project")
+		return fmt.Errorf("failed to rename project: %w", err)
 	}
 	return nil
 }
@@ -80,7 +79,7 @@ func GetProjects(ids []string) ([]*models.Project, error) {
 	stmt := fmt.Sprintf(`SELECT id, name, created_at FROM projects WHERE id IN (%s)`, strings.Join(placeholders, ","))
 	rows, err := db.Query(stmt, args...)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to scan projects")
+		return nil, fmt.Errorf("failed to scan projects: %w", err)
 	}
 	defer rows.Close()
 
@@ -89,17 +88,17 @@ func GetProjects(ids []string) ([]*models.Project, error) {
 		var createdAtStr string
 		err := rows.Scan(&project.Id, &project.Name, &createdAtStr)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed to get project")
+			return nil, fmt.Errorf("failed to get project: %w", err)
 		}
 		project.CreatedAt, err = time.Parse(time.UnixDate, createdAtStr)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed to parse time")
+			return nil, fmt.Errorf("failed to parse time: %w", err)
 		}
 		projects = append(projects, &project)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, errors.Wrap(err, "failed to iterate projects")
+		return nil, fmt.Errorf("failed to iterate projects: %w", err)
 	}
 
 	return projects, nil

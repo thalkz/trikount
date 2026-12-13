@@ -42,6 +42,33 @@
             </a>
         </section>
 
+        {{if .VapidPublicKey}}
+        <section class="card" id="push-card">
+            <div class="card-header">
+                <h2 class="card-title">Notifications</h2>
+            </div>
+
+            <label class="toggle-row" for="push-toggle" id="push-toggle-row">
+                <span class="toggle-text">
+                    <span class="toggle-title">Nouvelles dépenses</span>
+                    <span class="toggle-sub">Recevoir une alerte quand une dépense est ajoutée</span>
+                </span>
+                <span class="switch">
+                    <input type="checkbox" id="push-toggle" disabled>
+                    <span class="switch-slider"></span>
+                </span>
+            </label>
+
+            <p id="push-status" class="push-status" hidden></p>
+
+            <div id="push-test-wrap" style="margin-top: 10px;" hidden>
+                <button type="button" id="push-test-btn" class="btn btn-soft btn-sm">
+                    Envoyer une notification de test
+                </button>
+            </div>
+        </section>
+        {{end}}
+
         <section class="card">
             <div class="card-header">
                 <h2 class="card-title">Renommer le Trikount</h2>
@@ -64,6 +91,196 @@
             </form>
         </section>
     </main>
+
+    {{if .VapidPublicKey}}
+    <script>
+        (function () {
+            var projectId = "{{.Project.Id}}";
+            var vapidPublicKey = "{{.VapidPublicKey}}";
+            var toggle = document.getElementById("push-toggle");
+            var toggleRow = document.getElementById("push-toggle-row");
+            var statusEl = document.getElementById("push-status");
+            var testWrap = document.getElementById("push-test-wrap");
+            var testBtn = document.getElementById("push-test-btn");
+
+            if (!toggle || !vapidPublicKey) return;
+
+            function setStatus(msg, tone) {
+                if (!msg) {
+                    statusEl.hidden = true;
+                    statusEl.textContent = "";
+                    statusEl.className = "push-status";
+                    return;
+                }
+                statusEl.hidden = false;
+                statusEl.textContent = msg;
+                statusEl.className = "push-status" + (tone ? " is-" + tone : "");
+            }
+
+            function urlBase64ToUint8Array(base64String) {
+                var padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+                var base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+                var rawData = window.atob(base64);
+                var output = new Uint8Array(rawData.length);
+                for (var i = 0; i < rawData.length; i++) {
+                    output[i] = rawData.charCodeAt(i);
+                }
+                return output;
+            }
+
+            function arrayBuffersEqual(a, b) {
+                if (!a || !b) return false;
+                var va = new Uint8Array(a);
+                var vb = new Uint8Array(b);
+                if (va.length !== vb.length) return false;
+                for (var i = 0; i < va.length; i++) {
+                    if (va[i] !== vb[i]) return false;
+                }
+                return true;
+            }
+
+            function postJSON(url, body) {
+                return fetch(url, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(body)
+                }).then(function (res) {
+                    return res.json().catch(function () { return {}; }).then(function (data) {
+                        if (!res.ok) {
+                            throw new Error(data.error || "Erreur réseau");
+                        }
+                        return data;
+                    });
+                });
+            }
+
+            var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+            var isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+
+            if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+                toggleRow.classList.add("is-disabled");
+                if (isIOS && !isStandalone) {
+                    setStatus("Sur iPhone et iPad, ajoute d'abord Trikount à l'écran d'accueil (Partager → Sur l'écran d'accueil) puis ouvre l'application pour activer les notifications.");
+                } else {
+                    setStatus("Ce navigateur ne prend pas en charge les notifications push.");
+                }
+                return;
+            }
+
+            if (Notification.permission === "denied") {
+                toggleRow.classList.add("is-disabled");
+                setStatus("Les notifications sont bloquées dans les réglages de ton navigateur.", "error");
+                return;
+            }
+
+            var swReady = navigator.serviceWorker.register("/sw.js").then(function () {
+                return navigator.serviceWorker.ready;
+            });
+
+            swReady.then(function (reg) {
+                return reg.pushManager.getSubscription();
+            }).then(function (sub) {
+                if (!sub) {
+                    toggle.disabled = false;
+                    return;
+                }
+                return postJSON("/t/" + projectId + "/push/status", { endpoint: sub.endpoint }).then(function (data) {
+                    toggle.checked = !!data.subscribed;
+                    testWrap.hidden = !data.subscribed;
+                    toggle.disabled = false;
+                });
+            }).catch(function () {
+                toggle.disabled = false;
+            });
+
+            toggle.addEventListener("change", function () {
+                var wantEnabled = toggle.checked;
+                toggle.disabled = true;
+                setStatus("");
+
+                if (wantEnabled) {
+                    Notification.requestPermission().then(function (permission) {
+                        if (permission !== "granted") {
+                            toggle.checked = false;
+                            if (permission === "denied") {
+                                toggleRow.classList.add("is-disabled");
+                                setStatus("Les notifications sont bloquées dans les réglages de ton navigateur.", "error");
+                            } else {
+                                setStatus("Autorisation annulée.");
+                            }
+                            return;
+                        }
+
+                        var appServerKey = urlBase64ToUint8Array(vapidPublicKey);
+                        return swReady.then(function (reg) {
+                            return reg.pushManager.getSubscription().then(function (existing) {
+                                if (existing && existing.options && existing.options.applicationServerKey &&
+                                    !arrayBuffersEqual(existing.options.applicationServerKey, appServerKey.buffer)) {
+                                    return existing.unsubscribe().then(function () { return null; });
+                                }
+                                return existing;
+                            }).then(function (sub) {
+                                if (sub) return sub;
+                                return reg.pushManager.subscribe({
+                                    userVisibleOnly: true,
+                                    applicationServerKey: appServerKey
+                                });
+                            });
+                        }).then(function (sub) {
+                            return postJSON("/t/" + projectId + "/push/subscribe", sub.toJSON());
+                        }).then(function () {
+                            toggle.checked = true;
+                            testWrap.hidden = false;
+                            setStatus("Notifications activées pour ce Trikount ✓", "ok");
+                        });
+                    }).catch(function (err) {
+                        toggle.checked = false;
+                        testWrap.hidden = true;
+                        setStatus("Impossible d'activer les notifications : " + err.message, "error");
+                    }).finally(function () {
+                        if (Notification.permission !== "denied") {
+                            toggle.disabled = false;
+                        }
+                    });
+                } else {
+                    swReady.then(function (reg) {
+                        return reg.pushManager.getSubscription();
+                    }).then(function (sub) {
+                        if (!sub) return;
+                        return postJSON("/t/" + projectId + "/push/unsubscribe", { endpoint: sub.endpoint });
+                    }).then(function () {
+                        toggle.checked = false;
+                        testWrap.hidden = true;
+                        setStatus("Notifications désactivées.");
+                    }).catch(function (err) {
+                        toggle.checked = true;
+                        setStatus("Erreur lors de la désactivation : " + err.message, "error");
+                    }).finally(function () {
+                        toggle.disabled = false;
+                    });
+                }
+            });
+
+            testBtn.addEventListener("click", function () {
+                testBtn.disabled = true;
+                setStatus("Envoi de la notification de test…");
+                swReady.then(function (reg) {
+                    return reg.pushManager.getSubscription();
+                }).then(function (sub) {
+                    if (!sub) throw new Error("Aucun abonnement actif");
+                    return postJSON("/t/" + projectId + "/push/test", { endpoint: sub.endpoint });
+                }).then(function () {
+                    setStatus("Notification de test envoyée ✓", "ok");
+                }).catch(function (err) {
+                    setStatus("Échec du test : " + err.message, "error");
+                }).finally(function () {
+                    testBtn.disabled = false;
+                });
+            });
+        })();
+    </script>
+    {{end}}
 </body>
 
 </html>

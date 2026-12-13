@@ -18,6 +18,9 @@ func CreateProject(id, name string, createdAt time.Time) error {
 }
 
 func DeleteProject(id string) error {
+	if _, err := db.Exec(`DELETE FROM push_subscriptions WHERE project_id = $1`, id); err != nil {
+		return fmt.Errorf("failed to delete project push subscriptions: %w", err)
+	}
 	_, err := db.Exec(`DELETE FROM projects WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("failed to delete project: %w", err)

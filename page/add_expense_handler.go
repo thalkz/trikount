@@ -12,6 +12,7 @@ import (
 	"github.com/thalkz/trikount/database"
 	"github.com/thalkz/trikount/error_helper"
 	"github.com/thalkz/trikount/models"
+	"github.com/thalkz/trikount/push"
 )
 
 func AddExpense() gin.HandlerFunc {
@@ -92,9 +93,11 @@ func handleAddExpense(c *gin.Context, projectId string, title string, members []
 		return
 	}
 	isPaidByMember := false
+	paidByName := ""
 	for _, member := range members {
 		if member.Id == paidBy {
 			isPaidByMember = true
+			paidByName = member.Name
 			break
 		}
 	}
@@ -116,6 +119,12 @@ func handleAddExpense(c *gin.Context, projectId string, title string, members []
 		error_helper.HTML(http.StatusInternalServerError, err, c)
 		return
 	}
+
+	if project, err := database.GetProject(projectId); err == nil {
+		userId, _ := cookies.GetUserId(c, projectId)
+		push.NotifyNewExpense(projectId, project.Name, title, amount, paidByName, isTransfer, userId)
+	}
+
 	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/t/%s/expenses", projectId))
 }
 

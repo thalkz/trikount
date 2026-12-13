@@ -1012,6 +1012,27 @@ select {
   cursor: pointer;
 }
 
+.toggle-row.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.push-status {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.push-status.is-ok {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.push-status.is-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .toggle-text {
   display: flex;
   flex-direction: column;

@@ -29,12 +29,21 @@ func main() {
 		log.Fatalf("FATAL: failed to setup database: %v", err)
 	}
 
+	r := setupRouter()
+
+	port := os.Getenv("PORT")
+	log.Printf("INFO: server listening on port %v", port)
+	r.Run(":" + port)
+}
+
+func setupRouter() *gin.Engine {
 	r := gin.Default()
 	r.LoadHTMLGlob("www/*")
 	r.Static("/assets", "./assets")
 
 	r.GET("/", page.Home())
 	r.GET("/create", page.CreateProject())
+	r.POST("/create", page.CreateProjectPost())
 
 	project := r.Group("/t")
 	project.Use(middleware.SetProjectCookie())
@@ -43,13 +52,16 @@ func main() {
 		project.GET("/:projectId/", page.Balance())
 		project.GET("/:projectId/expenses", page.Expenses())
 		project.GET("/:projectId/expenses/add", page.AddExpense())
+		project.POST("/:projectId/expenses/add", page.AddExpensePost())
 		project.GET("/:projectId/expenses/:expenseId", page.Expense())
+		project.POST("/:projectId/expenses/:expenseId", page.ExpensePost())
 		project.GET("/:projectId/expenses/:expenseId/edit", page.EditExpense())
+		project.POST("/:projectId/expenses/:expenseId/edit", page.EditExpensePost())
 		project.GET("/:projectId/members/add", page.AddMembers())
+		project.POST("/:projectId/members/add", page.AddMembersPost())
 		project.GET("/:projectId/settings", page.Settings())
+		project.POST("/:projectId/settings", page.SettingsPost())
 	}
 
-	port := os.Getenv("PORT")
-	log.Printf("INFO: server listening on port %v", port)
-	r.Run(":" + port)
+	return r
 }

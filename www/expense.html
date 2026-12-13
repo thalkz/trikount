@@ -54,7 +54,7 @@
             <a href="/t/{{.ProjectId}}/expenses/{{.Expense.Id}}/edit" class="btn btn-primary" style="flex: 1;">
                 Éditer
             </a>
-            <form style="flex: 1;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cette dépense ?');">
+            <form method="post" style="flex: 1;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cette dépense ?');">
                 <button class="btn btn-danger btn-full" type="submit" name="delete" value="on">Supprimer</button>
             </form>
         </div>

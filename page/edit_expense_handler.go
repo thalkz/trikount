@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -16,7 +17,6 @@ func EditExpense() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		expenseIdStr := c.Param("expenseId")
 		projectId := c.Param("projectId")
-		title := c.Query("name")
 
 		expenseId, err := strconv.Atoi(expenseIdStr)
 		if err != nil {
@@ -30,41 +30,81 @@ func EditExpense() gin.HandlerFunc {
 			return
 		}
 
-		if title != "" {
-			handleEditExpense(c, projectId, members, expenseId, title)
-		} else {
-			renderEditExpensePage(c, projectId, expenseId, members)
+		renderEditExpensePage(c, projectId, expenseId, members)
+	}
+}
+
+func EditExpensePost() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		expenseIdStr := c.Param("expenseId")
+		projectId := c.Param("projectId")
+
+		expenseId, err := strconv.Atoi(expenseIdStr)
+		if err != nil {
+			error_helper.HTML(http.StatusBadRequest, err, c)
+			return
 		}
+
+		members, err := database.GetMembers(projectId)
+		if err != nil {
+			error_helper.HTML(http.StatusInternalServerError, err, c)
+			return
+		}
+
+		title := strings.TrimSpace(c.PostForm("name"))
+		if title == "" {
+			error_helper.HTML(http.StatusBadRequest, fmt.Errorf("expense title cannot be empty"), c)
+			return
+		}
+
+		handleEditExpense(c, projectId, members, expenseId, title)
 	}
 }
 
 func handleEditExpense(c *gin.Context, projectId string, members []*models.Member, expenseId int, title string) {
-	amountStr := c.Query("amount")
-	paidByStr := c.Query("paid_by")
-	isTransfer := c.Query("is_transfer") == "on" || c.Query("isTransfer") == "on"
-	dateStr := c.Query("date")
+	amountStr := c.PostForm("amount")
+	paidByStr := c.PostForm("paid_by")
+	isTransfer := c.PostForm("is_transfer") == "on" || c.PostForm("isTransfer") == "on"
+	dateStr := c.PostForm("date")
 
-	amount, err := strconv.ParseFloat(amountStr, 32)
-	if err != nil {
-		error_helper.HTML(http.StatusInternalServerError, err, c)
+	amount, err := strconv.ParseFloat(amountStr, 64)
+	if err != nil || amount <= 0 {
+		error_helper.HTML(http.StatusBadRequest, fmt.Errorf("invalid expense amount"), c)
 		return
 	}
+
 	paidBy, err := strconv.Atoi(paidByStr)
 	if err != nil {
-		error_helper.HTML(http.StatusInternalServerError, err, c)
+		error_helper.HTML(http.StatusBadRequest, err, c)
+		return
+	}
+
+	isPaidByMember := false
+	for _, member := range members {
+		if member.Id == paidBy {
+			isPaidByMember = true
+			break
+		}
+	}
+	if !isPaidByMember {
+		error_helper.HTML(http.StatusBadRequest, fmt.Errorf("paid_by is not a member of the project"), c)
 		return
 	}
 
 	var spendBy []int
 	for _, member := range members {
-		if c.Query(fmt.Sprintf("%v", member.Id)) == "on" {
+		if c.PostForm(fmt.Sprintf("%v", member.Id)) == "on" {
 			spendBy = append(spendBy, member.Id)
 		}
+	}
+	if len(spendBy) == 0 {
+		error_helper.HTML(http.StatusBadRequest, fmt.Errorf("cannot save an expense without participants"), c)
+		return
 	}
 
 	createdAt, err := time.Parse(time.DateOnly, dateStr)
 	if err != nil {
-		error_helper.HTML(http.StatusInternalServerError, err, c)
+		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	}
 
@@ -74,7 +114,7 @@ func handleEditExpense(c *gin.Context, projectId string, members []*models.Membe
 		return
 	}
 
-	c.Redirect(http.StatusFound, fmt.Sprintf("/t/%s/expenses/%v", projectId, expenseId))
+	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/t/%s/expenses/%v", projectId, expenseId))
 }
 
 func renderEditExpensePage(c *gin.Context, projectId string, expenseId int, members []*models.Member) {

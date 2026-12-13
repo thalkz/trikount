@@ -3,6 +3,7 @@ package page
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/thalkz/trikount/database"
@@ -12,13 +13,29 @@ import (
 func AddMembers() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		projectId := c.Param("projectId")
-		memberNames := c.QueryArray("name")
+		renderAddMembersPage(c, projectId)
+	}
+}
 
-		if len(memberNames) > 0 {
-			handleAddMembers(c, projectId, memberNames)
-		} else {
-			renderAddMembersPage(c, projectId)
+func AddMembersPost() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		projectId := c.Param("projectId")
+		rawNames := c.PostFormArray("name")
+
+		memberNames := make([]string, 0, len(rawNames))
+		for _, name := range rawNames {
+			trimmed := strings.TrimSpace(name)
+			if trimmed != "" {
+				memberNames = append(memberNames, trimmed)
+			}
 		}
+
+		if len(memberNames) == 0 {
+			error_helper.HTML(http.StatusBadRequest, fmt.Errorf("at least one participant name is required"), c)
+			return
+		}
+
+		handleAddMembers(c, projectId, memberNames)
 	}
 }
 
@@ -31,7 +48,7 @@ func handleAddMembers(c *gin.Context, projectId string, memberNames []string) {
 		}
 	}
 
-	c.Redirect(http.StatusFound, fmt.Sprintf("/t/%s", projectId))
+	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/t/%s", projectId))
 }
 
 func renderAddMembersPage(c *gin.Context, projectId string) {

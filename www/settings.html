@@ -25,7 +25,10 @@
                     {{if eq .Id $.UserId}}
                     <a class="text-action" href="/t/{{$.Project.Id}}/?user_id=">Se déconnecter</a>
                     {{else}}
-                    <a class="text-action text-action--danger" href="#" onclick="onRemoveMember('{{.Id}}', '{{.Name}}'); return false;">Retirer</a>
+                    <form method="post" style="margin: 0;" onsubmit="return confirm('Êtes-vous sûr de vouloir retirer {{.Name}} ?');">
+                        <input type="hidden" name="remove_member" value="{{.Id}}">
+                        <button type="submit" class="text-action text-action--danger">Retirer</button>
+                    </form>
                     {{end}}
                 </li>
                 {{end}}
@@ -43,7 +46,7 @@
             <div class="card-header">
                 <h2 class="card-title">Renommer le Trikount</h2>
             </div>
-            <form class="inline-form">
+            <form method="post" class="inline-form">
                 <input class="input" type="text" id="name" name="name" value="{{.Project.Name}}" placeholder="Nom du Trikount" required>
                 <button class="btn btn-primary" type="submit">Enregistrer</button>
             </form>
@@ -56,19 +59,11 @@
             <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 14px;">
                 Supprimer un Trikount est définitif. Toutes les dépenses et les soldes seront perdus.
             </p>
-            <form onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer définitivement {{.Project.Name}} ?');">
+            <form method="post" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer définitivement {{.Project.Name}} ?');">
                 <button class="btn btn-danger btn-full" type="submit" name="delete" value="on">Supprimer ce Trikount</button>
             </form>
         </section>
     </main>
-
-    <script>
-        function onRemoveMember(userId, username) {
-            if (confirm("Êtes-vous sûr de vouloir retirer " + username + " ?")) {
-                location.href = "?remove_member=" + userId;
-            }
-        }
-    </script>
 </body>
 
 </html>

@@ -14,12 +14,15 @@ func AddMember(projectId string, name string) error {
 }
 
 func RemoveMember(projectId string, id int) error {
-	isActive := isMemberActive(id)
+	isActive, err := isMemberActive(id)
+	if err != nil {
+		return errors.Wrapf(err, "failed to check if member %v is active", id)
+	}
 	if isActive {
 		return errors.Errorf("failed to remove member with id = %v: member is part of one or more expenses", id)
 	}
 
-	_, err := db.Exec(`DELETE FROM members WHERE project_id = $1 AND id = $2`, projectId, id)
+	_, err = db.Exec(`DELETE FROM members WHERE project_id = $1 AND id = $2`, projectId, id)
 	if err != nil {
 		return errors.Wrapf(err, "failed to remove member in project %v (id=%v)", projectId, id)
 	}
@@ -27,26 +30,13 @@ func RemoveMember(projectId string, id int) error {
 	return nil
 }
 
-func isMemberActive(userId int) bool {
+func isMemberActive(userId int) (bool, error) {
 	var isActive bool
-	rows, err := db.Query(`SELECT * FROM spent_by WHERE member_id = $1`, userId)
+	err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM spent_by WHERE member_id = $1) OR EXISTS(SELECT 1 FROM expenses WHERE paid_by = $1)`, userId).Scan(&isActive)
 	if err != nil {
-		isActive = true
+		return true, err
 	}
-
-	for rows.Next() {
-		isActive = true
-	}
-
-	rows, err = db.Query(`SELECT * FROM expenses WHERE paid_by = $1`, userId)
-	if err != nil {
-		isActive = true
-	}
-	for rows.Next() {
-		isActive = true
-	}
-
-	return isActive
+	return isActive, nil
 }
 
 func GetMembers(projectId string) ([]*models.Member, error) {
@@ -54,6 +44,8 @@ func GetMembers(projectId string) ([]*models.Member, error) {
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get members in project %v", projectId)
 	}
+	defer rows.Close()
+
 	var members []*models.Member
 	for rows.Next() {
 		var member models.Member
@@ -62,6 +54,9 @@ func GetMembers(projectId string) ([]*models.Member, error) {
 			return nil, errors.Wrapf(err, "failed to scan member in project %v", projectId)
 		}
 		members = append(members, &member)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrapf(err, "failed to iterate members in project %v", projectId)
 	}
 	return members, nil
 }

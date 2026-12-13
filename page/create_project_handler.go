@@ -3,6 +3,7 @@ package page
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -15,13 +16,18 @@ import (
 
 func CreateProject() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		projectName := c.Query("name")
+		renderCreateProjectPage(c)
+	}
+}
 
-		if projectName != "" {
-			handleCreateProject(c, projectName)
-		} else {
-			renderCreateProjectPage(c)
+func CreateProjectPost() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		projectName := strings.TrimSpace(c.PostForm("name"))
+		if projectName == "" {
+			error_helper.HTML(http.StatusBadRequest, fmt.Errorf("project name cannot be empty"), c)
+			return
 		}
+		handleCreateProject(c, projectName)
 	}
 }
 
@@ -39,7 +45,7 @@ func handleCreateProject(c *gin.Context, projectName string) {
 	}
 
 	cookies.SetShowTutorial(c)
-	c.Redirect(http.StatusFound, fmt.Sprintf("/t/%s/members/add", projectId))
+	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/t/%s/members/add", projectId))
 }
 
 func renderCreateProjectPage(c *gin.Context) {
@@ -49,7 +55,7 @@ func renderCreateProjectPage(c *gin.Context) {
 func findAvailableProjectId() (string, error) {
 	maxRetries := 5
 	projectIdLength := 6
-	for retry := 0; retry < 5; retry++ {
+	for retry := 0; retry < maxRetries; retry++ {
 		projectId := hash.NewHash(projectIdLength)
 		exists, err := database.CheckExists(projectId)
 		if err != nil {

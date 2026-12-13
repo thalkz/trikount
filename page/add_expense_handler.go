@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -24,7 +25,6 @@ func AddExpense() gin.HandlerFunc {
 			return
 		}
 
-		save := c.Query("save")
 		title := c.Query("name")
 		isTransfer := c.Query("is_transfer") == "on"
 
@@ -35,32 +35,61 @@ func AddExpense() gin.HandlerFunc {
 			}
 		}
 
-		if save == "on" {
-			handleAddExpense(c, projectId, title, members, spentBy, isTransfer)
-		} else {
-			renderAddExpensePage(c, projectId, title, members, spentBy, isTransfer)
+		renderAddExpensePage(c, projectId, title, members, spentBy, isTransfer)
+	}
+}
+
+func AddExpensePost() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		projectId := c.Param("projectId")
+
+		members, err := database.GetMembers(projectId)
+		if err != nil {
+			error_helper.HTML(http.StatusInternalServerError, err, c)
+			return
 		}
+
+		title := strings.TrimSpace(c.PostForm("name"))
+		if title == "" {
+			error_helper.HTML(http.StatusBadRequest, fmt.Errorf("expense title cannot be empty"), c)
+			return
+		}
+
+		isTransfer := c.PostForm("is_transfer") == "on"
+
+		var spentBy []int
+		for _, member := range members {
+			if c.PostForm(fmt.Sprintf("%v", member.Id)) == "on" {
+				spentBy = append(spentBy, member.Id)
+			}
+		}
+		if len(spentBy) == 0 {
+			error_helper.HTML(http.StatusBadRequest, fmt.Errorf("cannot add an expense without participants"), c)
+			return
+		}
+
+		handleAddExpense(c, projectId, title, members, spentBy, isTransfer)
 	}
 }
 
 func handleAddExpense(c *gin.Context, projectId string, title string, members []*models.Member, spentBy []int, isTransfer bool) {
-	amountStr := c.Query("amount")
-	amount, err := strconv.ParseFloat(amountStr, 32)
+	amountStr := c.PostForm("amount")
+	amount, err := strconv.ParseFloat(amountStr, 64)
 	if err != nil {
 		err = errors.Wrap(err, "failed to parse amount")
-		error_helper.HTML(http.StatusInternalServerError, err, c)
+		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	} else if amount <= 0 {
 		err = fmt.Errorf("cannot add an expense with amount <= 0")
-		error_helper.HTML(http.StatusInternalServerError, err, c)
+		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	}
 
-	paidByStr := c.Query("paid_by")
+	paidByStr := c.PostForm("paid_by")
 	paidBy, err := strconv.Atoi(paidByStr)
 	if err != nil {
 		err = errors.Wrap(err, "failed to parse paid_by")
-		error_helper.HTML(http.StatusInternalServerError, err, c)
+		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	}
 	isPaidByMember := false
@@ -71,15 +100,15 @@ func handleAddExpense(c *gin.Context, projectId string, title string, members []
 		}
 	}
 	if !isPaidByMember {
-		err = errors.Wrap(err, "paid_by is not a member of the project")
-		error_helper.HTML(http.StatusInternalServerError, err, c)
+		err = fmt.Errorf("paid_by is not a member of the project")
+		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	}
 
-	dateStr := c.Query("date")
+	dateStr := c.PostForm("date")
 	createdAt, err := time.Parse(time.DateOnly, dateStr)
 	if err != nil {
-		error_helper.HTML(http.StatusInternalServerError, err, c)
+		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	}
 
@@ -88,7 +117,7 @@ func handleAddExpense(c *gin.Context, projectId string, title string, members []
 		error_helper.HTML(http.StatusInternalServerError, err, c)
 		return
 	}
-	c.Redirect(http.StatusFound, fmt.Sprintf("/t/%s/expenses", projectId))
+	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/t/%s/expenses", projectId))
 }
 
 func renderAddExpensePage(c *gin.Context, projectId string, title string, members []*models.Member, spentBy []int, isTransfer bool) {
@@ -108,7 +137,7 @@ func renderAddExpensePage(c *gin.Context, projectId string, title string, member
 	}
 
 	amountStr := c.Query("amount")
-	amount, _ := strconv.ParseFloat(amountStr, 32)
+	amount, _ := strconv.ParseFloat(amountStr, 64)
 
 	paidByStr := c.Query("paid_by")
 	paidById, _ := strconv.Atoi(paidByStr)

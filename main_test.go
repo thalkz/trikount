@@ -266,6 +266,61 @@ func TestPushEndpointsAndAssets(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), push.PublicKey()) {
 		t.Fatalf("GET settings did not include VAPID public key: code=%d", w.Code)
 	}
+	expectedManifestLink := fmt.Sprintf(`<link rel="manifest" href="/t/%s/manifest.json">`, projectId)
+	if !strings.Contains(w.Body.String(), expectedManifestLink) {
+		t.Fatalf("GET settings did not link project manifest %q", expectedManifestLink)
+	}
+	if !strings.Contains(w.Body.String(), `<meta name="apple-mobile-web-app-title" content="Week-end">`) {
+		t.Fatalf("GET settings did not set apple-mobile-web-app-title to project name")
+	}
+
+	// 2b. Root home page uses root manifest, project manifest points to project start_url
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `<link rel="manifest" href="/manifest.json">`) {
+		t.Fatalf("GET / did not link root manifest: code=%d", w.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/t/%s/manifest.json", projectId), nil)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET project manifest expected 200, got %d", w.Code)
+	}
+	if !strings.HasPrefix(w.Header().Get("Content-Type"), "application/manifest+json") {
+		t.Fatalf("unexpected manifest content-type: %q", w.Header().Get("Content-Type"))
+	}
+	if w.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("expected no-cache on project manifest, got %q", w.Header().Get("Cache-Control"))
+	}
+	var projManifest struct {
+		ID        string `json:"id"`
+		Name      string `json:"name"`
+		ShortName string `json:"short_name"`
+		StartURL  string `json:"start_url"`
+		Scope     string `json:"scope"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &projManifest); err != nil {
+		t.Fatalf("failed to parse project manifest JSON: %v", err)
+	}
+	wantURL := fmt.Sprintf("/t/%s/", projectId)
+	if projManifest.ID != wantURL || projManifest.StartURL != wantURL || projManifest.Scope != "/" {
+		t.Fatalf("unexpected manifest URLs: %+v", projManifest)
+	}
+	if projManifest.Name != "Week-end — Trikount" || projManifest.ShortName != "Week-end" {
+		t.Fatalf("unexpected manifest names: %+v", projManifest)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/t/does-not-exist/manifest.json", nil)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("GET unknown project manifest expected 404, got %d", w.Code)
+	}
+	if len(w.Result().Cookies()) != 0 {
+		t.Fatalf("GET unknown project manifest should not set cookies")
+	}
 
 	// 3. Reject invalid subscription payload (non-https endpoint)
 	postJSON := func(path string, body string) *httptest.ResponseRecorder {

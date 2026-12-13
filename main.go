@@ -49,6 +49,7 @@ func setupRouter() *gin.Engine {
 		c.Header("Content-Type", "application/manifest+json")
 		c.File("./assets/manifest.json")
 	})
+	r.GET("/t/:projectId/manifest.json", page.ProjectManifest())
 	r.GET("/sw.js", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-cache")
 		c.Header("Content-Type", "application/javascript")

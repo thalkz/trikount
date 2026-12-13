@@ -12,29 +12,35 @@ jobs:
       packages: write
       contents: read
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Run tests
+        run: |
+          go vet ./...
+          go test ./...
 
       - name: Build image
         run: docker build . --tag trikount --label "runnumber=${GITHUB_RUN_ID}"
 
       - name: Log into ghcr.io
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u $ --password-stdin
-
-      - uses: olegtarasov/get-tag@v2.1
-        id: tagName
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Push image
         run: |
-          docker tag trikount ghcr.io/thalkz/trikount:${{ steps.tagName.outputs.tag }}
+          docker tag trikount ghcr.io/thalkz/trikount:${{ github.ref_name }}
           docker tag trikount ghcr.io/thalkz/trikount:latest
           docker push --all-tags ghcr.io/thalkz/trikount
-  
+
       - name: Deploy to host
-        uses: appleboy/ssh-action@master
+        uses: appleboy/ssh-action@v1.2.3
         with:
           host: trikount.com
           username: ubuntu
           key: ${{ secrets.DEPLOYMENT_SSH_KEY }}
           script: |
             cd ./trikount.com
-            ./update.sh ${{ steps.tagName.outputs.tag }}
+            ./update.sh ${{ github.ref_name }}

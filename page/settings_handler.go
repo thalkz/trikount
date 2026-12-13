@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 	"github.com/thalkz/trikount/cookies"
 	"github.com/thalkz/trikount/database"
 	"github.com/thalkz/trikount/error_helper"
@@ -52,7 +51,7 @@ func handleDeleteProject(c *gin.Context, projectId string) {
 func handleRemoveMember(c *gin.Context, projectId string, removeMemberId string) {
 	memberId, err := strconv.Atoi(removeMemberId)
 	if err != nil {
-		error_helper.HTML(http.StatusBadRequest, errors.Wrap(err, "failed to parse member_id to remove"), c)
+		error_helper.HTML(http.StatusBadRequest, fmt.Errorf("failed to parse member_id to remove: %w", err), c)
 		return
 	}
 

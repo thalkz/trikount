@@ -31,7 +31,7 @@ func main() {
 	}
 
 	if err := push.Init(); err != nil {
-		log.Fatalf("FATAL: failed to initialize push notifications: %v", err)
+		log.Printf("WARN: failed to initialize push notifications: %v", err)
 	}
 
 	r := setupRouter()

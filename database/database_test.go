@@ -2,7 +2,6 @@ package database
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -16,11 +15,7 @@ func setupTestDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repoRoot := filepath.Dir(origDir)
 	tmpDir := t.TempDir()
-	if err := os.Symlink(filepath.Join(repoRoot, "migrations"), filepath.Join(tmpDir, "migrations")); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.Chdir(tmpDir); err != nil {
 		t.Fatal(err)
 	}

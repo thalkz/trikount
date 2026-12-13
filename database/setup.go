@@ -2,9 +2,13 @@ package database
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
+
+	"github.com/thalkz/trikount/migrations"
 )
 
 var db *sql.DB
@@ -28,9 +32,9 @@ func Setup() (func() error, error) {
 	return db.Close, nil
 }
 
-// Execute all migrations in order, by checking if the migration script exists for each given version.
+// Execute all migrations in order, by checking if the embedded migration script exists for each given version.
 // For example, if the current user_version is 5, checks if 5.sql exists, and if so, execute it.
-// Cyclic migrations are also detected and throw an error (happens if a migration does not update user_version)
+// Cyclic migrations are also detected and throw an error (happens if a migration does not update user_version).
 func runAllMigrations() error {
 	usedFilenames := make(map[string]bool)
 	for {
@@ -39,23 +43,26 @@ func runAllMigrations() error {
 			return fmt.Errorf("failed to get migration filename: %w", err)
 		}
 		log.Printf("INFO: Current database user_version is %v", userVersion)
-		filename := fmt.Sprintf("migrations/%v.sql", userVersion)
+		filename := fmt.Sprintf("%d.sql", userVersion)
 
 		if usedFilenames[filename] {
-			return fmt.Errorf("cyclic migration detected, does %s upgrade to a new user_version ?", filename)
+			return fmt.Errorf("cyclic migration detected, does migrations/%s upgrade to a new user_version ?", filename)
 		}
 		usedFilenames[filename] = true
 
-		hasMigration := fileExists(filename)
-		if !hasMigration {
-			log.Printf("INFO: Database migrations completed: %s does not exists\n", filename)
+		contentBytes, err := fs.ReadFile(migrations.FS, filename)
+		if errors.Is(err, fs.ErrNotExist) {
+			log.Printf("INFO: Database migrations completed: migrations/%s does not exist\n", filename)
 			break
 		}
-
-		log.Printf("INFO: Executing migration with file %s...", filename)
-		err = runMigrationScript(filename)
 		if err != nil {
-			return fmt.Errorf("failed to run migration %s: %w", filename, err)
+			return fmt.Errorf("failed to read embedded migration %s: %w", filename, err)
+		}
+
+		log.Printf("INFO: Executing migration with file migrations/%s...", filename)
+		err = runMigrationScript(string(contentBytes))
+		if err != nil {
+			return fmt.Errorf("failed to run migration migrations/%s: %w", filename, err)
 		}
 		log.Printf("INFO: Migration successful !")
 	}
@@ -72,18 +79,7 @@ func getUserVersion() (int, error) {
 	return userVersion, nil
 }
 
-func fileExists(filename string) bool {
-	_, err := os.Stat(filename)
-	return err == nil
-}
-
-func runMigrationScript(filename string) error {
-	contentBytes, err := os.ReadFile(filename)
-	if err != nil {
-		return fmt.Errorf("failed to read migration file: %w", err)
-	}
-	contentStr := string(contentBytes)
-
+func runMigrationScript(contentStr string) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return fmt.Errorf("failed to begin tx: %w", err)

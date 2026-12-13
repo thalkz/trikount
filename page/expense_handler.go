@@ -16,7 +16,6 @@ func Expense() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		expenseIdStr := c.Param("expenseId")
 		projectId := c.Param("projectId")
-		delete := c.Query("delete")
 
 		expenseId, err := strconv.Atoi(expenseIdStr)
 		if err != nil {
@@ -24,11 +23,27 @@ func Expense() gin.HandlerFunc {
 			return
 		}
 
-		if delete == "on" {
-			handleDeleteExpense(c, projectId, expenseId)
-		} else {
-			renderExpensePage(c, projectId, expenseId)
+		renderExpensePage(c, projectId, expenseId)
+	}
+}
+
+func ExpensePost() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		expenseIdStr := c.Param("expenseId")
+		projectId := c.Param("projectId")
+
+		expenseId, err := strconv.Atoi(expenseIdStr)
+		if err != nil {
+			error_helper.HTML(http.StatusBadRequest, err, c)
+			return
 		}
+
+		if c.PostForm("delete") == "on" {
+			handleDeleteExpense(c, projectId, expenseId)
+			return
+		}
+
+		c.Redirect(http.StatusSeeOther, fmt.Sprintf("/t/%s/expenses/%v", projectId, expenseId))
 	}
 }
 
@@ -39,7 +54,7 @@ func handleDeleteExpense(c *gin.Context, projectId string, expenseId int) {
 		return
 	}
 
-	c.Redirect(http.StatusFound, fmt.Sprintf("/t/%s/expenses", projectId))
+	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/t/%s/expenses", projectId))
 }
 
 func renderExpensePage(c *gin.Context, projectId string, expenseId int) {

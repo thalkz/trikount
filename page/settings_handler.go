@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
@@ -16,9 +17,16 @@ import (
 func Settings() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		projectId := c.Param("projectId")
-		deleteProject := c.Query("delete") == "on"
-		removeMemberId := c.Query("remove_member")
-		projectName := c.Query("name")
+		renderSettingsPage(c, projectId)
+	}
+}
+
+func SettingsPost() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		projectId := c.Param("projectId")
+		deleteProject := c.PostForm("delete") == "on"
+		removeMemberId := c.PostForm("remove_member")
+		projectName := strings.TrimSpace(c.PostForm("name"))
 
 		if deleteProject {
 			handleDeleteProject(c, projectId)
@@ -27,7 +35,7 @@ func Settings() gin.HandlerFunc {
 		} else if projectName != "" {
 			handleRenameProject(c, projectId, projectName)
 		} else {
-			renderSettingsPage(c, projectId)
+			c.Redirect(http.StatusSeeOther, fmt.Sprintf("/t/%s/settings", projectId))
 		}
 	}
 }
@@ -38,13 +46,13 @@ func handleDeleteProject(c *gin.Context, projectId string) {
 		error_helper.HTML(http.StatusInternalServerError, err, c)
 		return
 	}
-	c.Redirect(http.StatusFound, "/")
+	c.Redirect(http.StatusSeeOther, "/")
 }
 
 func handleRemoveMember(c *gin.Context, projectId string, removeMemberId string) {
 	memberId, err := strconv.Atoi(removeMemberId)
 	if err != nil {
-		error_helper.HTML(http.StatusInternalServerError, errors.Wrap(err, "failed to parse member_id to remove"), c)
+		error_helper.HTML(http.StatusBadRequest, errors.Wrap(err, "failed to parse member_id to remove"), c)
 		return
 	}
 
@@ -53,7 +61,7 @@ func handleRemoveMember(c *gin.Context, projectId string, removeMemberId string)
 		error_helper.HTML(http.StatusInternalServerError, err, c)
 		return
 	}
-	c.Redirect(http.StatusFound, fmt.Sprintf("/t/%s/settings", projectId))
+	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/t/%s/settings", projectId))
 }
 
 func handleRenameProject(c *gin.Context, projectId string, projectName string) {
@@ -62,7 +70,7 @@ func handleRenameProject(c *gin.Context, projectId string, projectName string) {
 		error_helper.HTML(http.StatusBadRequest, err, c)
 		return
 	}
-	c.Redirect(http.StatusFound, fmt.Sprintf("/t/%s", projectId))
+	c.Redirect(http.StatusSeeOther, fmt.Sprintf("/t/%s", projectId))
 }
 
 func renderSettingsPage(c *gin.Context, projectId string) {

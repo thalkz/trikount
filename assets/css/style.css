@@ -1146,6 +1146,9 @@ select {
 }
 
 .text-action {
+  background: transparent;
+  border: none;
+  cursor: pointer;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);

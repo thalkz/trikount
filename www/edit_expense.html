@@ -19,7 +19,7 @@
                 {{if .IsEdit}}Éditer la dépense{{else}}Nouvelle dépense{{end}}
             </h1>
 
-            <form id="expense-form">
+            <form id="expense-form" method="post" action="{{if .IsEdit}}/t/{{.ProjectId}}/expenses/{{.Expense.Id}}/edit{{else}}/t/{{.ProjectId}}/expenses/add{{end}}">
                 <div class="field">
                     <label class="field-label" for="amount">Montant</label>
                     <div class="amount-wrap">

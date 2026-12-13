@@ -27,7 +27,8 @@ func DeleteProject(id string) error {
 }
 
 func CheckExists(id string) (bool, error) {
-	err := db.QueryRow(`SELECT id FROM projects WHERE id = $1`, id).Scan()
+	var existingId string
+	err := db.QueryRow(`SELECT id FROM projects WHERE id = $1`, id).Scan(&existingId)
 	if err == sql.ErrNoRows {
 		return false, nil
 	} else if err != nil {
@@ -61,15 +62,28 @@ func RenameProject(projectId string, name string) error {
 }
 
 func GetProjects(ids []string) ([]*models.Project, error) {
-	arr := fmt.Sprintf("('%v')", strings.Join(ids, "','"))
-	stmt := fmt.Sprintf(`SELECT id, name, created_at FROM projects WHERE id IN %v`, arr)
-	// TODO This is probably vulnerable to SQL injection. Find a more secure way of encoding the array
-	rows, err := db.Query(stmt)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to scan projects")
+	placeholders := make([]string, 0, len(ids))
+	args := make([]any, 0, len(ids))
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		placeholders = append(placeholders, "?")
+		args = append(args, id)
 	}
 
 	projects := make([]*models.Project, 0)
+	if len(args) == 0 {
+		return projects, nil
+	}
+
+	stmt := fmt.Sprintf(`SELECT id, name, created_at FROM projects WHERE id IN (%s)`, strings.Join(placeholders, ","))
+	rows, err := db.Query(stmt, args...)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to scan projects")
+	}
+	defer rows.Close()
+
 	for rows.Next() {
 		var project models.Project
 		var createdAtStr string
@@ -82,6 +96,10 @@ func GetProjects(ids []string) ([]*models.Project, error) {
 			return nil, errors.Wrap(err, "failed to parse time")
 		}
 		projects = append(projects, &project)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(err, "failed to iterate projects")
 	}
 
 	return projects, nil

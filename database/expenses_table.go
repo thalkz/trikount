@@ -8,19 +8,30 @@ import (
 )
 
 func AddExpense(projectId string, title string, amount float64, paidBy int, spendBy []int, isTransfer bool, createdAt time.Time) error {
-	row := db.QueryRow(`INSERT INTO expenses (title, amount, project_id, paid_by, is_transfer, created_at)
+	tx, err := db.Begin()
+	if err != nil {
+		return errors.Wrap(err, "failed to begin tx")
+	}
+	defer tx.Rollback()
+
+	row := tx.QueryRow(`INSERT INTO expenses (title, amount, project_id, paid_by, is_transfer, created_at)
 		values($1, $2, $3, $4, $5, $6) RETURNING id`, title, amount, projectId, paidBy, isTransfer, createdAt.Format(time.DateTime))
 	var expenseId int
-	err := row.Scan(&expenseId)
+	err = row.Scan(&expenseId)
 	if err != nil {
 		return errors.Wrap(err, "failed to insert expense")
 	}
 
 	for _, spenderId := range spendBy {
-		_, err = db.Exec(`INSERT INTO spent_by (expense_id, member_id) values($1, $2)`, expenseId, spenderId)
+		_, err = tx.Exec(`INSERT INTO spent_by (expense_id, member_id) values($1, $2)`, expenseId, spenderId)
 		if err != nil {
 			return errors.Wrap(err, "failed to insert spender")
 		}
+	}
+
+	err = tx.Commit()
+	if err != nil {
+		return errors.Wrap(err, "failed to commit tx")
 	}
 
 	return nil
@@ -95,6 +106,7 @@ func GetExpenses(projectId string) ([]*models.Expense, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get expenses")
 	}
+	defer rows.Close()
 
 	var expenses []*models.Expense
 	for rows.Next() {
@@ -129,6 +141,7 @@ func GetExpenseWithParts(projectId string, memberId int) ([]*models.ExpenseWithP
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get expense with parts")
 	}
+	defer rows.Close()
 
 	var expenseWithParts []*models.ExpenseWithPart
 	for rows.Next() {
@@ -191,6 +204,7 @@ func GetExpense(projectId string, id int) (*models.Expense, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get spent_by members")
 	}
+	defer rows.Close()
 
 	for rows.Next() {
 		var member models.Member
@@ -219,6 +233,7 @@ func GetBalance(projectId string) (*models.Balance, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get spent balance")
 	}
+	defer rows.Close()
 
 	var balance []*models.MemberBalance
 	for rows.Next() {

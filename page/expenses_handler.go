@@ -17,10 +17,12 @@ func Expenses() gin.HandlerFunc {
 	}
 
 	type page struct {
-		ProjectId string
-		Name      string
-		Content   []item
-		UserId    int
+		ProjectId   string
+		ProjectName string
+		ActiveTab   string
+		Name        string
+		Content     []item
+		UserId      int
 	}
 
 	return func(c *gin.Context) {
@@ -57,10 +59,12 @@ func Expenses() gin.HandlerFunc {
 		}
 
 		c.HTML(http.StatusOK, "expenses.html", page{
-			ProjectId: projectId,
-			Name:      project.Name,
-			Content:   content,
-			UserId:    userId,
+			ProjectId:   projectId,
+			ProjectName: project.Name,
+			ActiveTab:   "expenses",
+			Name:        project.Name,
+			Content:     content,
+			UserId:      userId,
 		})
 	}
 }

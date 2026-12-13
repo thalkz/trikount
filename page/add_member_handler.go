@@ -17,7 +17,7 @@ func AddMembers() gin.HandlerFunc {
 		if len(memberNames) > 0 {
 			handleAddMembers(c, projectId, memberNames)
 		} else {
-			renderAddMembersPage(c)
+			renderAddMembersPage(c, projectId)
 		}
 	}
 }
@@ -34,6 +34,30 @@ func handleAddMembers(c *gin.Context, projectId string, memberNames []string) {
 	c.Redirect(http.StatusFound, fmt.Sprintf("/t/%s", projectId))
 }
 
-func renderAddMembersPage(c *gin.Context) {
-	c.HTML(http.StatusOK, "add_members.html", nil)
+func renderAddMembersPage(c *gin.Context, projectId string) {
+	type page struct {
+		ProjectId   string
+		ProjectName string
+		ActiveTab   string
+		HasMembers  bool
+	}
+
+	project, err := database.GetProject(projectId)
+	if err != nil {
+		error_helper.HTML(http.StatusInternalServerError, err, c)
+		return
+	}
+
+	members, err := database.GetMembers(projectId)
+	if err != nil {
+		error_helper.HTML(http.StatusInternalServerError, err, c)
+		return
+	}
+
+	c.HTML(http.StatusOK, "add_members.html", page{
+		ProjectId:   projectId,
+		ProjectName: project.Name,
+		ActiveTab:   "settings",
+		HasMembers:  len(members) > 0,
+	})
 }

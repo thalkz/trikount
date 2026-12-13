@@ -1,60 +1,74 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 
-{{template "head.html"}}
+{{template "head.html" .ProjectName}}
 
-<body>
-    <div class="container">
-        {{template "nav.html"}}
-        <div class="rounded-container">
-            <h5>Participants</h5>
-            <ul>
+<body class="has-nav">
+    {{template "nav.html" .}}
+
+    <main class="container stack">
+        <section class="card">
+            <div class="card-header">
+                <h2 class="card-title">Participants</h2>
+            </div>
+
+            <ul class="member-list">
                 {{range .Members}}
                 <li>
+                    <span>
+                        {{if eq .Id $.UserId}}
+                        {{template "username.html" .Name}}
+                        {{else}}
+                        <strong>{{.Name}}</strong>
+                        {{end}}
+                    </span>
                     {{if eq .Id $.UserId}}
-                    {{template "username.html" .Name}}
-                    <a href='/t/{{$.Project.Id}}/?user_id='>[ Se déconnecter ]</a>
+                    <a class="text-action" href="/t/{{$.Project.Id}}/?user_id=">Se déconnecter</a>
                     {{else}}
-                    {{.Name}}
-                    <a href='#' onclick="onRemoveMember('{{.Id}}', '{{.Name}}')">
-                        [ Retirer ]
-                    </a>
+                    <a class="text-action text-action--danger" href="#" onclick="onRemoveMember('{{.Id}}', '{{.Name}}'); return false;">Retirer</a>
                     {{end}}
-
                 </li>
                 {{end}}
             </ul>
-            <button onclick="location.href='/t/{{.Project.Id}}/members/add'">
-                Ajouter un participant
-            </button>
-        </div>
-        <br />
-        <div class="rounded-container">
-            <h5>Renommer le Trikount</h5>
-            <form>
-                <input type="text" id="name" name="name" placeholder="{{.Project.Name}}" required>
-                <button type="submit">Renommer</button>
-            </form>
-        </div>
-        <br />
-        <div class="rounded-container">
-            <h5>Suppression</h5>
-            <p>Supprimer un Trikount est définitif, vous ne pourrez pas le récupérer après l'avoir supprimé.</p>
-            <form onsubmit="return confirm('Êtes-vous sur de vouloir supprimer définitivement {{.Project.Name}} ?');">
-                <button class="danger-button" type="submit" name="delete" value="on">Supprimer ce Trikount</button>
-            </form>
-        </div>
-        <br />
-    </div>
-</body>
 
-<script>
-    function onRemoveMember(userId, username) {
-        const ok = confirm(`Êtes-vous sur de vouloir retirer ${username} ?`);
-        if (ok) {
-            location.href = `?remove_member=${userId}`
+            <a href="/t/{{.Project.Id}}/members/add" class="btn btn-soft btn-full">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                </svg>
+                Ajouter un participant
+            </a>
+        </section>
+
+        <section class="card">
+            <div class="card-header">
+                <h2 class="card-title">Renommer le Trikount</h2>
+            </div>
+            <form class="inline-form">
+                <input class="input" type="text" id="name" name="name" value="{{.Project.Name}}" placeholder="Nom du Trikount" required>
+                <button class="btn btn-primary" type="submit">Enregistrer</button>
+            </form>
+        </section>
+
+        <section class="card card--danger">
+            <div class="card-header">
+                <h2 class="card-title">Zone de danger</h2>
+            </div>
+            <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 14px;">
+                Supprimer un Trikount est définitif. Toutes les dépenses et les soldes seront perdus.
+            </p>
+            <form onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer définitivement {{.Project.Name}} ?');">
+                <button class="btn btn-danger btn-full" type="submit" name="delete" value="on">Supprimer ce Trikount</button>
+            </form>
+        </section>
+    </main>
+
+    <script>
+        function onRemoveMember(userId, username) {
+            if (confirm("Êtes-vous sûr de vouloir retirer " + username + " ?")) {
+                location.href = "?remove_member=" + userId;
+            }
         }
-    }
-</script>
+    </script>
+</body>
 
 </html>

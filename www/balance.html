@@ -1,92 +1,158 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 
-{{template "head.html"}}
+{{template "head.html" .ProjectName}}
 
-<body>
-    <div class="container">
-        {{template "nav.html"}}
+<body class="has-nav">
+    {{template "nav.html" .}}
 
+    <main class="container stack">
         {{if and .ShowTutorial (not .ChooseUsername)}}
-        <div id="highlight-container">
-            <p>Sauvegarde et partage le lien de ce trikount quelque-part pour pouvoir y retourner
-                facilement.
-            </p>
-            <code id="share-link">https://trikount.com/t/{{.ProjectId}}</code>
-            <button id="copy-button" onclick="onClick()" onmouseout="onMouseOut()">Copier</button>
-            <br />
-            <button onclick="location.href='?show_tutorial=false'">
-                C'est bon, j'ai partagé le lien
-            </button>
+        <section class="banner">
+            <h3>Partage ce Trikount</h3>
+            <p>Sauvegarde et partage ce lien avec tes amis pour que chacun puisse accéder au groupe facilement.</p>
+            <div class="copy-box">
+                <code id="tutorial-share-link">https://trikount.com/t/{{.ProjectId}}</code>
+                <button type="button" id="tutorial-copy-btn" class="btn btn-soft btn-sm" onclick="copyTutorialLink()">Copier</button>
+            </div>
+            <a href="?show_tutorial=false" class="btn btn-primary btn-sm">C'est bon, j'ai partagé le lien</a>
 
             <script>
-                const tutoShareUrl = "https://trikount.com/t/{{.ProjectId}}";
-                const button = document.getElementById("copy-button");
-
-                function onClick() {
-                    navigator.clipboard.writeText(tutoShareUrl);
-                    button.innerText = "Lien copié ✔"
-                }
+                (function () {
+                    var linkEl = document.getElementById("tutorial-share-link");
+                    var url = window.location.origin + "/t/{{.ProjectId}}";
+                    if (linkEl) linkEl.textContent = url;
+                    window.copyTutorialLink = function () {
+                        var btn = document.getElementById("tutorial-copy-btn");
+                        trikountCopyText(url).then(function () {
+                            btn.textContent = "Copié ✓";
+                        });
+                    };
+                })();
             </script>
-        </div>
-        <br />
+        </section>
         {{end}}
 
         {{if .ChooseUsername}}
-        <div id="highlight-container">
-            <h5>👋 Bienvenue ! Qui es tu ?</h5>
-            {{range .Balance}}
-            <button onclick="location.href='?user_id={{.Id}}'">
-                {{.Name}}
-            </button>
-            {{end}}
-            <br /><br />
-            <p>Tu n'es pas sur cette liste ? Ajoute-toi sur le Trikount</p>
-            <button onclick="location.href='/t/{{$.ProjectId}}/members/add'">
-                M'ajouter à ce Trikount
-            </button>
-        </div>
-        <br />
+        <section class="banner">
+            <h3>👋 Bienvenue ! Qui es-tu ?</h3>
+            <p>Sélectionne ton prénom pour voir ton solde et pré-remplir tes dépenses.</p>
+            <div class="chip-grid">
+                {{range .Balance}}
+                <a class="chip-btn" href="?user_id={{.Id}}">{{.Name}}</a>
+                {{end}}
+            </div>
+            <p style="margin-bottom: 8px; font-size: 13px;">Tu n'es pas dans cette liste ?</p>
+            <a href="/t/{{$.ProjectId}}/members/add" class="btn btn-sm">M'ajouter à ce Trikount</a>
+        </section>
         {{end}}
 
-        <h3>{{.Project.Name}}</h3>
-        <h5>Total dépensé: <b>{{.TotalSpent}}</b></h5>
-
-        <button class="button-primary" onclick="location.href='/t/{{.ProjectId}}/expenses/add'">
-            Nouvelle dépense
-        </button>
-
-        <br />
-        <ul>
-            {{range .Balance}}
-            <li>
-                {{if eq .Id $.UserId}}{{template "username.html" .Name}}{{else}}{{.Name}}{{end}}:
-                {{if lt .Balance -0.01}}
-                <b style="color:red;">{{.FormattedBalance}}</b>
-                {{else if gt .Balance 0.01}}
-                <b style="color:green;">{{.FormattedBalance}}</b>
-                {{else}}
-                <b>{{.FormattedBalance}}</b>
+        <section class="card stack">
+            <div class="summary-grid {{if .CurrentMember}}has-two{{end}}">
+                <div class="stat-box">
+                    <div class="stat-label">Total dépensé</div>
+                    <div class="stat-value nums">{{.TotalSpent}}</div>
+                </div>
+                {{if .CurrentMember}}
+                <div class="stat-box">
+                    <div class="stat-label">Mon solde</div>
+                    <div class="stat-value nums {{if lt .CurrentMember.Balance -0.01}}is-neg{{else if gt .CurrentMember.Balance 0.01}}is-pos{{end}}">
+                        {{.CurrentMember.FormattedBalance}}
+                    </div>
+                </div>
                 {{end}}
-                • <small>total dépensé: {{.FormattedNoTransferSpent}}</small>
-            </li>
+            </div>
+
+            <a href="/t/{{.ProjectId}}/expenses/add" class="btn btn-primary btn-full">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                </svg>
+                Nouvelle dépense
+            </a>
+        </section>
+
+        <section class="card">
+            <div class="card-header">
+                <h2 class="card-title">Soldes des participants</h2>
+            </div>
+
+            {{if .Balance}}
+            <div class="balance-list">
+                {{range .Balance}}
+                <div class="balance-row">
+                    <div class="balance-row-top">
+                        <div class="balance-member">
+                            <span class="balance-name">
+                                {{if eq .Id $.UserId}}{{template "username.html" .Name}}{{else}}{{.Name}}{{end}}
+                            </span>
+                            <span class="balance-spent nums">• {{.FormattedNoTransferSpent}} dépensés</span>
+                        </div>
+                        {{if lt .Balance -0.01}}
+                        <span class="balance-amount badge-neg nums">{{.FormattedBalance}}</span>
+                        {{else if gt .Balance 0.01}}
+                        <span class="balance-amount badge-pos nums">{{.FormattedBalance}}</span>
+                        {{else}}
+                        <span class="balance-amount badge-neutral nums">{{.FormattedBalance}}</span>
+                        {{end}}
+                    </div>
+
+                    <div class="balance-bar" aria-hidden="true">
+                        <div class="balance-bar-half balance-bar-half--neg">
+                            {{if lt .Balance -0.01}}
+                            <div class="balance-bar-fill is-neg" style="width: {{printf "%.1f" (.BalanceBarPercent $.MaxAbsBalance)}}%;"></div>
+                            {{end}}
+                        </div>
+                        <div class="balance-bar-center"></div>
+                        <div class="balance-bar-half balance-bar-half--pos">
+                            {{if gt .Balance 0.01}}
+                            <div class="balance-bar-fill is-pos" style="width: {{printf "%.1f" (.BalanceBarPercent $.MaxAbsBalance)}}%;"></div>
+                            {{end}}
+                        </div>
+                    </div>
+                </div>
+                {{end}}
+            </div>
+            {{else}}
+            <div class="empty-state">
+                <p>Aucun participant pour le moment.</p>
+                <a href="/t/{{.ProjectId}}/members/add" class="btn btn-soft btn-sm">Ajouter des participants</a>
+            </div>
             {{end}}
-        </ul>
+        </section>
 
         {{if .Transfers}}
-        <div class="rounded-container">
-            <h5>Comment équilibrer ?</h5>
-            {{range .Transfers}}
-            <p>
-                {{if eq .From.Id $.UserId}}{{template "username.html" .From.Name}}{{else}}{{.From.Name}}{{end}}
-                doit <b>{{.FormattedAmount}}</b> à {{.To.Name}}
-                (<a
-                    href="/t/{{$.ProjectId}}/expenses/add?name=Remboursement&amount={{.Amount}}&paid_by={{.From.Id}}&{{.To.Id}}=on&is_transfer=on">rembourser</a>)
-            </p>
-            {{end}}
+        <section class="card">
+            <div class="card-header">
+                <h2 class="card-title">Comment équilibrer ?</h2>
+            </div>
+            <div class="transfer-list">
+                {{range .Transfers}}
+                <div class="transfer-item">
+                    <div class="transfer-info">
+                        <div class="transfer-names">
+                            {{if eq .From.Id $.UserId}}{{template "username.html" .From.Name}}{{else}}{{.From.Name}}{{end}}
+                            <span class="transfer-arrow">→</span>
+                            {{if eq .To.Id $.UserId}}{{template "username.html" .To.Name}}{{else}}{{.To.Name}}{{end}}
+                        </div>
+                        <div class="transfer-amount nums">{{.FormattedAmount}}</div>
+                    </div>
+                    <a class="btn btn-soft btn-sm"
+                        href="/t/{{$.ProjectId}}/expenses/add?name=Remboursement&amount={{printf "%.2f" .Amount}}&paid_by={{.From.Id}}&{{.To.Id}}=on&is_transfer=on">
+                        Rembourser
+                    </a>
+                </div>
+                {{end}}
+            </div>
+        </section>
+        {{else if .HasExpenses}}
+        <div class="settled-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6L9 17l-5-5" />
+            </svg>
+            Tout le monde est à jour, aucun remboursement nécessaire !
         </div>
         {{end}}
-    </div>
+    </main>
 </body>
 
 </html>

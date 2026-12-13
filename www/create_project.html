@@ -1,20 +1,31 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 
-{{template "head.html"}}
+{{template "head.html" "Créer un Trikount"}}
 
 <body>
-    <div class="container">
-        <br />
-        <h2>Créer un Trikount</h2>
-        <p>Nomme ton Trikount pour aider tes amis à s'y retrouver. Par example: "Le Trikount des colocs",
-            "Voyage à Lisbonne", etc.
-        <form>
-            <input class="u-full-width" type="text" id="name" name="name" placeholder="Nom du Trikount..." required>
-            <br />
-            <button class="button-primary" type="submit">Créer</button>
-        </form>
-    </div>
+    <main class="container stack">
+        <a href="/" class="back-link">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+            </svg>
+            Retour
+        </a>
+
+        <section class="card">
+            <span class="step-pill">Étape 1 sur 2</span>
+            <h1 class="page-title">Créer un Trikount</h1>
+            <p class="page-subtitle">Donne un nom à ton groupe pour aider tes amis à s'y retrouver. Par exemple : « Coloc », « Voyage à Lisbonne »…</p>
+
+            <form>
+                <div class="field">
+                    <label class="field-label" for="name">Nom du Trikount</label>
+                    <input class="input" type="text" id="name" name="name" placeholder="Ex : Week-end à Annecy" autocomplete="off" autofocus required>
+                </div>
+                <button class="btn btn-primary btn-full" type="submit">Continuer</button>
+            </form>
+        </section>
+    </main>
 </body>
 
 </html>

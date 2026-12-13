@@ -93,9 +93,18 @@ func handleAddExpense(c *gin.Context, projectId string, title string, members []
 
 func renderAddExpensePage(c *gin.Context, projectId string, title string, members []*models.Member, spentBy []int, isTransfer bool) {
 	type page struct {
-		IsEdit  bool
-		Members []*models.Member
-		Expense *models.Expense
+		ProjectId   string
+		ProjectName string
+		ActiveTab   string
+		IsEdit      bool
+		Members     []*models.Member
+		Expense     *models.Expense
+	}
+
+	project, err := database.GetProject(projectId)
+	if err != nil {
+		error_helper.HTML(http.StatusInternalServerError, err, c)
+		return
 	}
 
 	amountStr := c.Query("amount")
@@ -137,8 +146,11 @@ func renderAddExpensePage(c *gin.Context, projectId string, title string, member
 	}
 
 	c.HTML(http.StatusOK, "edit_expense.html", page{
-		IsEdit:  false,
-		Members: members,
+		ProjectId:   projectId,
+		ProjectName: project.Name,
+		ActiveTab:   "add",
+		IsEdit:      false,
+		Members:     members,
 		Expense: &models.Expense{
 			Title:      title,
 			Amount:     amount,

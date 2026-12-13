@@ -1,52 +1,63 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 
 {{template "head.html"}}
 
 <body>
-    <div class="container">
-        <br />
-        <h3>Trikount.com</h3>
-        <br />
-
-        <div class="row">
-            <div class="one-half column">
-                <p>Pour créer un nouveau Trikount, ça se passe par ici</p>
-                <button class="button-primary" onclick="location.href='/create'">Créer un Trikount</button>
-                <br /><br />
+    <main class="container container--wide stack">
+        <section class="hero">
+            <div class="brand-mark">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3v18M3 7h18M5 7l-2 7h4l-2-7zM19 7l-2 7h4l-2-7zM8 21h8" />
+                </svg>
+                Trikount
             </div>
-            <div class="one-half column">
-                {{if .Projects}}
-                <div class="rounded-container">
-                    <p>Mes Trikounts récents</p>
-                    {{range .Projects}}
-                    <button onclick="location.href='/t/{{.Id}}'">
-                        <span>{{.Name}}</span>
-                    </button>
-                    <br />
-                    {{end}}
-                </div>
+            <h1>Partagez vos dépenses entre amis, sans prise de tête.</h1>
+            <p>Créez un groupe en quelques secondes pour un voyage, une coloc ou un week-end. 100% gratuit, sans compte et sans publicité.</p>
+            <a href="/create" class="btn btn-primary">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                </svg>
+                Créer un Trikount
+            </a>
+        </section>
+
+        {{if .Projects}}
+        <section class="card">
+            <div class="card-header">
+                <h2 class="card-title">Mes Trikounts récents</h2>
+            </div>
+            <div class="project-list">
+                {{range .Projects}}
+                <a class="project-item" href="/t/{{.Id}}">
+                    <span>{{.Name}}</span>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 18l6-6-6-6" />
+                    </svg>
+                </a>
                 {{end}}
             </div>
-        </div>
+        </section>
+        {{end}}
 
-        <br /><br />
-        <hr class="solid">
-        <h4>FAQ</h4>
-        <h5>Comment rejoindre un Trikount ?</h5>
-        <p>Pour rejoindre un Trikount existant, il suffit de cliquer sur le lien envoyé par le créateur du
-            Trikount.
-        </p>
-        <p>Le lien doit ressembler à celui ci : <code>trikount.com/t/XXXXXX</code></p>
-        <h5>Comment ça fonctionne ?</h5>
-        Trikount permet de facilement partager des dépenses entre amis. Pour un voyage, une coloc, un projet
-        etc.
-        puis donne des instructions pour faciliter le remboursement.
-        <br /><br />
-        <h5>Combien ça coute ? Il y a des pubs ?</h5>
-        Trikount est 100% gratuit et sans pubs, tout simplement.
-        <br /><br />
-    </div>
+        <section class="stack-sm">
+            <h2 class="card-title" style="padding: 4px 4px 2px;">Questions fréquentes</h2>
+            <div class="faq-list">
+                <details class="faq-item">
+                    <summary>Comment rejoindre un Trikount ?</summary>
+                    <p>Pour rejoindre un Trikount existant, il suffit de cliquer sur le lien envoyé par le créateur du Trikount. Il ressemble à ceci : <code>trikount.com/t/XXXXXX</code>.</p>
+                </details>
+                <details class="faq-item">
+                    <summary>Comment ça fonctionne ?</summary>
+                    <p>Ajoutez les participants et notez chaque dépense au fil de l'eau. Trikount calcule automatiquement qui doit combien à qui et propose le minimum de virements pour tout équilibrer.</p>
+                </details>
+                <details class="faq-item">
+                    <summary>Combien ça coûte ? Il y a des pubs ?</summary>
+                    <p>Trikount est 100% gratuit, léger et sans aucune publicité, tout simplement.</p>
+                </details>
+            </div>
+        </section>
+    </main>
 </body>
 
 </html>

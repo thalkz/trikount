@@ -1,64 +1,150 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 
-{{template "head.html"}}
+{{template "head.html" .ProjectName}}
 
-<body>
-    <div class="container">
-        {{template "nav.html"}}
+<body class="has-nav">
+    {{template "nav.html" .}}
 
-        {{if .IsEdit}}
-        <h3>Editer la dépense</h3>
-        {{else}}
-        <h3>Nouvelle dépense</h3>
-        {{end}}
-        <form>
-            <input type="date" id="datePicker" name="date" value="{{.Expense.HtmlDate}}" required />
-            <br/>
-            Titre:
-            <input class="u-full-width" type="text" id="name" name="name" placeholder="Ma dépense..."
-                value="{{.Expense.Title}}" required>
-            Coût en euros:
-            <input class="u-full-width" type="number" min="0" step="0.01" id="amount" name="amount" placeholder="0"
-                value='{{if .Expense.Amount}}{{printf "%.2f"  .Expense.Amount}}{{else}}{{end}}' inputmode="decimal"
-                required>
-            <br />
-            <br />
-            Payé par
-            <select name="paid_by" id="paid_by">
-                <option value="none">???</option>
-                {{range .Members}}
-                <option value="{{.Id}}" {{if eq $.Expense.PaidBy.Id .Id}}selected{{end}}>{{.Name}}</option>
-                {{end}}
-            </select>
-            <br />
+    <main class="container stack">
+        <a href="{{if .IsEdit}}/t/{{.ProjectId}}/expenses/{{.Expense.Id}}{{else}}/t/{{.ProjectId}}/expenses{{end}}" class="back-link">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+            </svg>
+            Retour
+        </a>
 
-            Pour
-            {{range .Members}}
-            <div>
-                <input type="checkbox" id="{{.Id}}" name="{{.Id}}" {{if $.Expense.HasSpent .Id}}checked{{end}}>
-                <label for="{{.Id}}">{{.Name}}</label>
-            </div>
-            {{end}}
-            <hr />
-            <input type="checkbox" id="isTransfer" name="is_transfer" {{if $.Expense.IsTransfer}}checked{{end}}>
-            <label for="isTransfer">Ceci est un remboursement</label>
-            <br />
-            <button class="button-primary" type="submit" name="save" value="on">{{if
-                .IsEdit}}Enregister{{else}}Ajouter{{end}}</button>
-        </form>
-    </div>
+        <section class="card">
+            <h1 class="page-title" style="margin-bottom: 18px;">
+                {{if .IsEdit}}Éditer la dépense{{else}}Nouvelle dépense{{end}}
+            </h1>
+
+            <form id="expense-form">
+                <div class="field">
+                    <label class="field-label" for="amount">Montant</label>
+                    <div class="amount-wrap">
+                        <input class="input" type="number" min="0.01" step="0.01" id="amount" name="amount"
+                            placeholder="0,00"
+                            value='{{if .Expense.Amount}}{{printf "%.2f" .Expense.Amount}}{{end}}'
+                            inputmode="decimal" required>
+                        <span class="amount-currency">€</span>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label class="field-label" for="name">Titre</label>
+                    <input class="input" type="text" id="name" name="name" placeholder="Ex : Courses, Restaurant, Essence…"
+                        value="{{.Expense.Title}}" autocomplete="off" required>
+                </div>
+
+                <div class="field">
+                    <label class="field-label" for="datePicker">Date</label>
+                    <input class="input" type="date" id="datePicker" name="date" value="{{.Expense.HtmlDate}}" required>
+                </div>
+
+                <div class="field">
+                    <span class="field-label">Payé par</span>
+                    <div class="pill-group">
+                        {{range .Members}}
+                        <div class="pill-option">
+                            <input type="radio" id="paid_by_{{.Id}}" name="paid_by" value="{{.Id}}"
+                                {{if eq $.Expense.PaidBy.Id .Id}}checked{{end}} required>
+                            <label for="paid_by_{{.Id}}">{{.Name}}</label>
+                        </div>
+                        {{end}}
+                    </div>
+                </div>
+
+                <div class="field">
+                    <div class="field-label">
+                        <span>Pour qui ?</span>
+                        <button type="button" id="toggle-all-btn" class="btn-link">Tout décocher</button>
+                    </div>
+                    <div class="pill-group" id="participants-group">
+                        {{range .Members}}
+                        <div class="pill-option pill-option--check">
+                            <input type="checkbox" id="spent_{{.Id}}" name="{{.Id}}"
+                                {{if $.Expense.HasSpent .Id}}checked{{end}}>
+                            <label for="spent_{{.Id}}">{{.Name}}</label>
+                        </div>
+                        {{end}}
+                    </div>
+                    <p id="participants-error" style="display: none; margin: 4px 0 0; font-size: 13px; color: var(--danger); font-weight: 600;">
+                        Sélectionne au moins un participant.
+                    </p>
+                </div>
+
+                <div class="field">
+                    <label class="toggle-row" for="isTransfer">
+                        <span class="toggle-text">
+                            <span class="toggle-title">Ceci est un remboursement</span>
+                            <span class="toggle-sub">Exclu du total des dépenses du groupe</span>
+                        </span>
+                        <span class="switch">
+                            <input type="checkbox" id="isTransfer" name="is_transfer" {{if $.Expense.IsTransfer}}checked{{end}}>
+                            <span class="switch-slider"></span>
+                        </span>
+                    </label>
+                </div>
+
+                <button class="btn btn-primary btn-full" type="submit" name="save" value="on">
+                    {{if .IsEdit}}Enregistrer{{else}}Ajouter la dépense{{end}}
+                </button>
+            </form>
+        </section>
+    </main>
+
+    {{if not .Expense.HasCreationDate}}
+    <script>
+        (function () {
+            var now = new Date();
+            var yyyy = now.getFullYear();
+            var mm = String(now.getMonth() + 1).padStart(2, "0");
+            var dd = String(now.getDate()).padStart(2, "0");
+            document.getElementById("datePicker").value = yyyy + "-" + mm + "-" + dd;
+        })();
+    </script>
+    {{end}}
+
+    <script>
+        (function () {
+            var group = document.getElementById("participants-group");
+            var toggleBtn = document.getElementById("toggle-all-btn");
+            var errorEl = document.getElementById("participants-error");
+            var form = document.getElementById("expense-form");
+
+            function getCheckboxes() {
+                return Array.prototype.slice.call(group.querySelectorAll('input[type="checkbox"]'));
+            }
+
+            function syncToggleLabel() {
+                var boxes = getCheckboxes();
+                var allChecked = boxes.length > 0 && boxes.every(function (b) { return b.checked; });
+                toggleBtn.textContent = allChecked ? "Tout décocher" : "Tout cocher";
+                if (boxes.some(function (b) { return b.checked; })) {
+                    errorEl.style.display = "none";
+                }
+            }
+
+            toggleBtn.onclick = function () {
+                var boxes = getCheckboxes();
+                var allChecked = boxes.every(function (b) { return b.checked; });
+                boxes.forEach(function (b) { b.checked = !allChecked; });
+                syncToggleLabel();
+            };
+
+            group.addEventListener("change", syncToggleLabel);
+            syncToggleLabel();
+
+            form.addEventListener("submit", function (e) {
+                var anyChecked = getCheckboxes().some(function (b) { return b.checked; });
+                if (!anyChecked) {
+                    e.preventDefault();
+                    errorEl.style.display = "block";
+                }
+            });
+        })();
+    </script>
 </body>
-
-<!-- 
-    If the date is not set for the expense, set that date from today
-    This is done client-side, because the server does not know the timezone
-    of the client, and could set a wrong date in some cases.
--->
-{{if not .Expense.HasCreationDate}}
-<script>
-    document.getElementById('datePicker').valueAsDate = new Date();
-</script>
-{{end}}
 
 </html>

@@ -67,9 +67,12 @@ func handleRenameProject(c *gin.Context, projectId string, projectName string) {
 
 func renderSettingsPage(c *gin.Context, projectId string) {
 	type page struct {
-		Project *models.Project
-		Members []*models.Member
-		UserId  int
+		ProjectId   string
+		ProjectName string
+		ActiveTab   string
+		Project     *models.Project
+		Members     []*models.Member
+		UserId      int
 	}
 
 	project, err := database.GetProject(projectId)
@@ -87,8 +90,11 @@ func renderSettingsPage(c *gin.Context, projectId string) {
 	userId, _ := cookies.GetUserId(c, projectId)
 
 	c.HTML(http.StatusOK, "settings.html", page{
-		Project: project,
-		Members: members,
-		UserId:  userId,
+		ProjectId:   project.Id,
+		ProjectName: project.Name,
+		ActiveTab:   "settings",
+		Project:     project,
+		Members:     members,
+		UserId:      userId,
 	})
 }

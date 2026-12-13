@@ -41,7 +41,7 @@ func EditExpense() gin.HandlerFunc {
 func handleEditExpense(c *gin.Context, projectId string, members []*models.Member, expenseId int, title string) {
 	amountStr := c.Query("amount")
 	paidByStr := c.Query("paid_by")
-	isTransfer := c.Query("isTransfer") == "on"
+	isTransfer := c.Query("is_transfer") == "on" || c.Query("isTransfer") == "on"
 	dateStr := c.Query("date")
 
 	amount, err := strconv.ParseFloat(amountStr, 32)
@@ -79,9 +79,18 @@ func handleEditExpense(c *gin.Context, projectId string, members []*models.Membe
 
 func renderEditExpensePage(c *gin.Context, projectId string, expenseId int, members []*models.Member) {
 	type page struct {
-		IsEdit  bool
-		Members []*models.Member
-		Expense *models.Expense
+		ProjectId   string
+		ProjectName string
+		ActiveTab   string
+		IsEdit      bool
+		Members     []*models.Member
+		Expense     *models.Expense
+	}
+
+	project, err := database.GetProject(projectId)
+	if err != nil {
+		error_helper.HTML(http.StatusInternalServerError, err, c)
+		return
 	}
 
 	expense, err := database.GetExpense(projectId, expenseId)
@@ -100,8 +109,11 @@ func renderEditExpensePage(c *gin.Context, projectId string, expenseId int, memb
 	}
 
 	c.HTML(http.StatusOK, "edit_expense.html", page{
-		IsEdit:  true,
-		Expense: expense,
-		Members: members,
+		ProjectId:   projectId,
+		ProjectName: project.Name,
+		ActiveTab:   "expenses",
+		IsEdit:      true,
+		Expense:     expense,
+		Members:     members,
 	})
 }

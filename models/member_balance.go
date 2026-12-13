@@ -1,6 +1,10 @@
 package models
 
-import "github.com/thalkz/trikount/format"
+import (
+	"math"
+
+	"github.com/thalkz/trikount/format"
+)
 
 type MemberBalance struct {
 	Member
@@ -31,4 +35,18 @@ func (b MemberBalance) FormattedNoTransferSpent() string {
 
 func (b MemberBalance) FormattedPaid() string {
 	return format.ToEuro(b.Paid)
+}
+
+func (b MemberBalance) BalanceBarPercent(maxAbs float64) float64 {
+	if maxAbs < 0.01 {
+		return 0
+	}
+	pct := (math.Abs(b.Balance()) / maxAbs) * 100
+	if pct > 100 {
+		return 100
+	}
+	if pct > 0 && pct < 4 {
+		return 4
+	}
+	return pct
 }

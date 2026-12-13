@@ -44,9 +44,17 @@ func handleDeleteExpense(c *gin.Context, projectId string, expenseId int) {
 
 func renderExpensePage(c *gin.Context, projectId string, expenseId int) {
 	type page struct {
-		ProjectId string
-		Expense   *models.Expense
-		UserId    int
+		ProjectId   string
+		ProjectName string
+		ActiveTab   string
+		Expense     *models.Expense
+		UserId      int
+	}
+
+	project, err := database.GetProject(projectId)
+	if err != nil {
+		error_helper.HTML(http.StatusInternalServerError, err, c)
+		return
 	}
 
 	expense, err := database.GetExpense(projectId, expenseId)
@@ -58,8 +66,10 @@ func renderExpensePage(c *gin.Context, projectId string, expenseId int) {
 	userId, _ := cookies.GetUserId(c, projectId)
 
 	c.HTML(http.StatusOK, "expense.html", page{
-		Expense:   expense,
-		ProjectId: projectId,
-		UserId:    userId,
+		Expense:     expense,
+		ProjectId:   projectId,
+		ProjectName: project.Name,
+		ActiveTab:   "expenses",
+		UserId:      userId,
 	})
 }

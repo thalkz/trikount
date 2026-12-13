@@ -8,6 +8,17 @@ type Balance struct {
 	Members []*MemberBalance
 }
 
+func (b Balance) MaxAbsBalance() float64 {
+	maxVal := 0.0
+	for _, member := range b.Members {
+		abs := math.Abs(member.Balance())
+		if abs > maxVal {
+			maxVal = abs
+		}
+	}
+	return maxVal
+}
+
 func (b Balance) GetTransfers() []*Transfer {
 	transfers := make([]*Transfer, 0)
 	balances := make(map[*Member]float64)

@@ -1,26 +1,96 @@
-<br />
-<ul id="nav" class="navbar-list">
-    <a id="nav-balance">[ home ]</a>
-    <a id="nav-expense">[ dépenses ]</a>
-    <a id="nav-settings">[ paramètres ]</a>
-    <div class="tooltip">
-        <span class="tooltiptext" id="share-tooltip"></span>
-        <a id="nav-share" onclick="onClick()">[ partager ]</a>
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="topbar-brand">
+            <a href="/" class="icon-btn" title="Accueil Trikount" aria-label="Accueil Trikount">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 10.5L12 3l9 7.5" />
+                    <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+                </svg>
+            </a>
+            <a href="/t/{{.ProjectId}}" class="topbar-title">{{if .ProjectName}}{{.ProjectName}}{{else}}Trikount{{end}}</a>
+        </div>
+
+        <nav class="topbar-desktop-nav" aria-label="Navigation principale">
+            <a href="/t/{{.ProjectId}}" class="desktop-link {{if eq .ActiveTab "balance"}}is-active{{end}}">Équilibre</a>
+            <a href="/t/{{.ProjectId}}/expenses" class="desktop-link {{if eq .ActiveTab "expenses"}}is-active{{end}}">Dépenses</a>
+            <a href="/t/{{.ProjectId}}/settings" class="desktop-link {{if eq .ActiveTab "settings"}}is-active{{end}}">Paramètres</a>
+            <a href="/t/{{.ProjectId}}/expenses/add" class="desktop-link desktop-link--add {{if eq .ActiveTab "add"}}is-active{{end}}">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                </svg>
+                Dépense
+            </a>
+        </nav>
+
+        <button type="button" id="nav-share-btn" class="share-btn" onclick="trikountShareLink(this, '{{.ProjectId}}')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" />
+            </svg>
+            <span class="share-btn-label">Partager</span>
+        </button>
     </div>
+</header>
 
-    <script>
-        var projectId = window.location.pathname.split("/")[2]
-        document.getElementById("nav-balance").href = `/t/${projectId}`;
-        document.getElementById("nav-expense").href = `/t/${projectId}/expenses`;
-        document.getElementById("nav-settings").href = `/t/${projectId}/settings`;
-        const shareUrl = `https://trikount.com/t/${projectId}`
-        const tooltip = document.getElementById("share-tooltip")
-        tooltip.innerText = "Copier le lien"
+<nav class="tabbar" aria-label="Navigation mobile">
+    <div class="tabbar-inner">
+        <a href="/t/{{.ProjectId}}" class="tab-item {{if eq .ActiveTab "balance"}}is-active{{end}}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v18M3 7h18M5 7l-2 7h4l-2-7zM19 7l-2 7h4l-2-7zM8 21h8" />
+            </svg>
+            <span>Équilibre</span>
+        </a>
+        <a href="/t/{{.ProjectId}}/expenses" class="tab-item {{if eq .ActiveTab "expenses"}}is-active{{end}}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h10" />
+            </svg>
+            <span>Dépenses</span>
+        </a>
+        <a href="/t/{{.ProjectId}}/expenses/add" class="tab-item tab-item--add {{if eq .ActiveTab "add"}}is-active{{end}}" aria-label="Nouvelle dépense">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+            </svg>
+            <span>Ajouter</span>
+        </a>
+        <a href="/t/{{.ProjectId}}/settings" class="tab-item {{if eq .ActiveTab "settings"}}is-active{{end}}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span>Réglages</span>
+        </a>
+    </div>
+</nav>
 
-        function onClick() {
-            navigator.clipboard.writeText(shareUrl);
-            tooltip.innerText = "Lien copié ✅"
+<script>
+    function trikountCopyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text);
         }
-    </script>
-</ul>
-<br />
+        var el = document.createElement("textarea");
+        el.value = text;
+        el.style.position = "fixed";
+        el.style.opacity = "0";
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand("copy");
+        document.body.removeChild(el);
+        return Promise.resolve();
+    }
+
+    function trikountShareLink(btn, projectId) {
+        var url = window.location.origin + "/t/" + projectId;
+        var label = btn.querySelector(".share-btn-label");
+        trikountCopyText(url).then(function () {
+            btn.classList.add("is-copied");
+            if (label) label.textContent = "Copié ✓";
+            clearTimeout(btn._copyTimer);
+            btn._copyTimer = setTimeout(function () {
+                btn.classList.remove("is-copied");
+                if (label) label.textContent = "Partager";
+            }, 2200);
+        });
+    }
+</script>

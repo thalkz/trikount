@@ -14,13 +14,18 @@ import (
 func Balance() gin.HandlerFunc {
 	type page struct {
 		ProjectId      string
+		ProjectName    string
+		ActiveTab      string
 		Project        *models.Project
 		Balance        []*models.MemberBalance
+		MaxAbsBalance  float64
 		TotalSpent     string
+		HasExpenses    bool
 		Transfers      []*models.Transfer
 		ShowTutorial   bool
 		ChooseUsername bool
 		UserId         int
+		CurrentMember  *models.MemberBalance
 	}
 
 	return func(c *gin.Context) {
@@ -48,6 +53,16 @@ func Balance() gin.HandlerFunc {
 		userId, err := cookies.GetUserId(c, projectId)
 		chooseUsername := err != nil
 
+		var currentMember *models.MemberBalance
+		if !chooseUsername {
+			for _, m := range balance.Members {
+				if m.Id == userId {
+					currentMember = m
+					break
+				}
+			}
+		}
+
 		totalSpent, err := database.GetTotalSpent(projectId)
 		if err != nil {
 			error_helper.HTML(http.StatusInternalServerError, err, c)
@@ -56,13 +71,18 @@ func Balance() gin.HandlerFunc {
 
 		c.HTML(http.StatusOK, "balance.html", page{
 			ProjectId:      projectId,
+			ProjectName:    project.Name,
+			ActiveTab:      "balance",
 			Project:        project,
 			Transfers:      balance.GetTransfers(),
 			TotalSpent:     format.ToEuro(totalSpent),
+			HasExpenses:    totalSpent > 0.005,
 			Balance:        balance.Members,
+			MaxAbsBalance:  balance.MaxAbsBalance(),
 			ShowTutorial:   shouldShowTutorial,
 			ChooseUsername: chooseUsername,
 			UserId:         userId,
+			CurrentMember:  currentMember,
 		})
 	}
 }

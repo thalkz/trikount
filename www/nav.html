@@ -14,12 +14,6 @@
             <a href="/t/{{.ProjectId}}" class="desktop-link {{if eq .ActiveTab "balance"}}is-active{{end}}">Équilibre</a>
             <a href="/t/{{.ProjectId}}/expenses" class="desktop-link {{if eq .ActiveTab "expenses"}}is-active{{end}}">Dépenses</a>
             <a href="/t/{{.ProjectId}}/settings" class="desktop-link {{if eq .ActiveTab "settings"}}is-active{{end}}">Paramètres</a>
-            <a href="/t/{{.ProjectId}}/expenses/add" class="desktop-link desktop-link--add {{if eq .ActiveTab "add"}}is-active{{end}}">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
-                    <path d="M12 5v14M5 12h14" />
-                </svg>
-                Dépense
-            </a>
         </nav>
 
         <button type="button" id="nav-share-btn" class="share-btn" onclick="trikountShareLink(this, '{{.ProjectId}}')">
@@ -32,37 +26,31 @@
             <span class="share-btn-label">Partager</span>
         </button>
     </div>
-</header>
 
-<nav class="tabbar" aria-label="Navigation mobile">
-    <div class="tabbar-inner">
-        <a href="/t/{{.ProjectId}}" class="tab-item {{if eq .ActiveTab "balance"}}is-active{{end}}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 3v18M3 7h18M5 7l-2 7h4l-2-7zM19 7l-2 7h4l-2-7zM8 21h8" />
-            </svg>
-            <span>Équilibre</span>
-        </a>
-        <a href="/t/{{.ProjectId}}/expenses" class="tab-item {{if eq .ActiveTab "expenses"}}is-active{{end}}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 6h16M4 12h16M4 18h10" />
-            </svg>
-            <span>Dépenses</span>
-        </a>
-        <a href="/t/{{.ProjectId}}/expenses/add" class="tab-item tab-item--add {{if eq .ActiveTab "add"}}is-active{{end}}" aria-label="Nouvelle dépense">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-            </svg>
-            <span>Ajouter</span>
-        </a>
-        <a href="/t/{{.ProjectId}}/settings" class="tab-item {{if eq .ActiveTab "settings"}}is-active{{end}}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-            <span>Réglages</span>
-        </a>
-    </div>
-</nav>
+    <nav class="tabbar" aria-label="Navigation mobile">
+        <div class="tabbar-inner">
+            <a href="/t/{{.ProjectId}}" class="tab-item {{if eq .ActiveTab "balance"}}is-active{{end}}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3v18M3 7h18M5 7l-2 7h4l-2-7zM19 7l-2 7h4l-2-7zM8 21h8" />
+                </svg>
+                <span>Équilibre</span>
+            </a>
+            <a href="/t/{{.ProjectId}}/expenses" class="tab-item {{if eq .ActiveTab "expenses"}}is-active{{end}}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 6h16M4 12h16M4 18h10" />
+                </svg>
+                <span>Dépenses</span>
+            </a>
+            <a href="/t/{{.ProjectId}}/settings" class="tab-item {{if eq .ActiveTab "settings"}}is-active{{end}}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
+                <span>Réglages</span>
+            </a>
+        </div>
+    </nav>
+</header>
 
 <script>
     function trikountCopyText(text) {
